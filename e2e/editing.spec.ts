@@ -16,6 +16,29 @@ async function box(page: Page, name: string) {
   return (await personButton(page, name).boundingBox())!;
 }
 
+async function cardBox(page: Page, name: string) {
+  return (await personButton(page, name).locator("..").boundingBox())!;
+}
+
+type Point = { x: number; y: number };
+
+// Where each drawn line starts and ends, in the same page coordinates as boundingBox().
+async function lineEnds(page: Page): Promise<{ start: Point; end: Point }[]> {
+  return page.locator("svg.lines path").evaluateAll((paths) =>
+    paths.map((element) => {
+      const path = element as SVGPathElement;
+      const m = path.getScreenCTM()!;
+      const at = (length: number) => {
+        const p = path.getPointAtLength(length);
+        return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+      };
+      return { start: at(0), end: at(path.getTotalLength()) };
+    }),
+  );
+}
+
+const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 2;
+
 ownServerTest.describe("add a person (criteria 14, 15)", () => {
   ownServerTest.use({ data: { tree: "tree-empty.json", invites: "invites.json" } });
 
@@ -113,6 +136,10 @@ ownServerTest("add a child who is already in the tree (criterion 16)", async ({ 
   expect(savedTree(app.fake.files).parentChild).toContainEqual({ parentId: "p_eve", childId: "p_hana" });
   await page.getByRole("button", { name: "Close" }).click();
   expect((await box(page, "Hana Whitlock")).y).toBeGreaterThan((await box(page, "Eve Quarrington")).y);
+  const [eve, hana] = [await cardBox(page, "Eve Quarrington"), await cardBox(page, "Hana Whitlock")];
+  const eveBottom = { x: eve.x + eve.width / 2, y: eve.y + eve.height };
+  const hanaTop = { x: hana.x + hana.width / 2, y: hana.y };
+  expect((await lineEnds(page)).some(({ start, end }) => near(start, eveBottom) && near(end, hanaTop))).toBe(true);
 });
 
 ownServerTest("link two people as partners (criterion 17)", async ({ page, context, app }) => {
@@ -132,6 +159,10 @@ ownServerTest("link two people as partners (criterion 17)", async ({ page, conte
   const [dora, omarBox] = [await box(page, "Dora Example"), await box(page, "Omar Haddad")];
   expect(Math.abs(dora.y - omarBox.y)).toBeLessThan(1);
   expect(Math.abs(dora.x - omarBox.x)).toBeLessThan(260);
+  const [left, right] = [await cardBox(page, "Dora Example"), await cardBox(page, "Omar Haddad")].sort((a, b) => a.x - b.x);
+  const leftEdge = { x: left.x + left.width, y: left.y + left.height / 2 };
+  const rightEdge = { x: right.x, y: right.y + right.height / 2 };
+  expect((await lineEnds(page)).some(({ start, end }) => near(start, leftEdge) && near(end, rightEdge))).toBe(true);
 });
 
 ownServerTest("delete a person through the panel (criterion 18)", async ({ page, context, app }) => {
@@ -296,6 +327,65 @@ ownServerTest("after Load latest, a field both changed keeps the editor's value 
   await expect(page.getByLabel("Birth place")).toHaveAccessibleDescription("Someone else changed this to: Hull.");
   await expect(page.getByLabel("Death place")).toHaveAccessibleDescription("Someone else cleared this.");
   await expect(statusRegion(page)).toHaveText("Someone else also changed 2 fields. Check them, then press Save again.");
+  await other.close();
+});
+
+ownServerTest("after Load latest, a date both changed keeps the editor's whole date", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const b = await other.newPage();
+  await b.goto("/");
+  await openPerson(page, "Dora Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await openPerson(b, "Dora Example");
+  await b.getByRole("button", { name: "Edit" }).click();
+
+  const otherBirth = b.getByRole("group", { name: "Birth date" });
+  await otherBirth.getByLabel("Month").selectOption({ label: "March" });
+  await b.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  const birth = page.getByRole("group", { name: "Birth date" });
+  await birth.getByLabel("Year").fill("1962");
+  await birth.getByLabel("Month").selectOption({ label: "May" });
+  await birth.getByLabel("Day").fill("3");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await expect(birth.getByLabel("Year")).toHaveValue("1962");
+  await expect(birth.getByLabel("Month")).toHaveValue("5");
+  await expect(birth.getByLabel("Day")).toHaveValue("3");
+  await expect(birth.getByLabel("Year")).toHaveAccessibleDescription("Someone else changed this to: March 1961.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  expect(savedTree(app.fake.files).people.find((p) => p.id === "p_dora")!.birthDate).toBe("1962-05-03");
+  await other.close();
+});
+
+ownServerTest("after Load latest, a person someone else deleted is reported", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Gus Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const b = await other.newPage();
+  await b.goto("/");
+  await openPerson(b, "Gus Example");
+  await b.getByRole("button", { name: "Delete" }).click();
+  await b.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  await page.getByLabel("Birth place").fill("Ripon");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await expect(page.locator(".person-form").getByRole("alert")).toHaveText(
+    "Gus Example was deleted by someone else. Your changes were not saved.",
+  );
+  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(savedTree(app.fake.files).people.some((p) => p.id === "p_gus")).toBe(false);
   await other.close();
 });
 
