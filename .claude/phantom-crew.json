@@ -1,0 +1,38 @@
+{
+  "project": {
+    "name": "Family Tree",
+    "slug": "family-tree",
+    "default_branch": "main"
+  },
+  "integrations": {
+    "tracker": "none",
+    "chat": "none",
+    "docs": [],
+    "runtime": "none"
+  },
+  "approval": {
+    "via": "pr",
+    "word": "approve"
+  },
+  "github": {
+    "merge_method": "squash",
+    "delete_branch": true,
+    "approver_login": "avula-sudheer"
+  },
+  "commands": {
+    "test": "",
+    "lint": "",
+    "build": "",
+    "run": "",
+    "audit": ""
+  },
+  "docs": {
+    "design_dir": "docs/design"
+  },
+  "budget": {
+    "pause_at_percent": 85
+  },
+  "review": {
+    "max_rounds": 4
+  }
+}
