@@ -286,6 +286,32 @@ ownServerTest("after Load latest, a field both changed keeps the editor's value 
   await other.close();
 });
 
+ownServerTest("Load latest leaves focus when someone else deleted the focused person", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Gus Example");
+  await page.getByRole("button", { name: "Focus" }).click();
+  await expect(page.getByText("Showing Gus Example's family")).toBeVisible();
+
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const b = await other.newPage();
+  await b.goto("/");
+  await openPerson(b, "Gus Example");
+  await b.getByRole("button", { name: "Delete" }).click();
+  await b.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  await openPerson(page, "Ben Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Birth place").fill("Ripon");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await expect(page.getByText("Showing Gus Example's family")).toHaveCount(0);
+  await expect(personButton(page, "Dora Example")).toBeVisible();
+  await other.close();
+});
+
 test.describe("save errors", () => {
   test("a 401 keeps the form open with the typing", async ({ page, context }) => {
     await signInAs(context, "ben@example.com");

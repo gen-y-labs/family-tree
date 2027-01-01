@@ -278,6 +278,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     setStale(null);
     setAlert("");
     setStatus(formRef.current?.mergeLatest(stale.data) ?? "");
+    if (focusId && !findPerson(stale.data, focusId)) setFocusId(null);
     if (sheet?.view === "details" && !findPerson(stale.data, sheet.personId)) closeSheet();
   }
 
