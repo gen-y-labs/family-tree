@@ -249,16 +249,24 @@ describe("layoutTree", () => {
     // ran through Dad's card.
     const uncle = (partners: string) =>
       family("Gran Gramps Dad Uncle Girl Kid", "Gran>Dad Gramps>Dad Gran>Uncle Gramps>Uncle Dad>Girl Uncle>Kid Girl>Kid", partners);
+    // p19, child of p2 and p18, sits two rows under p2, directly below p2's other child p6. p6's drop to
+    // p15 and p14 ran straight into p19's line.
+    const halfSibling = family(
+      "p14 p20 p2 p18 p19 p15 p3 p5 p0 p9 p4 p6",
+      "p18>p20 p3>p9 p15>p20 p0>p3 p2>p5 p2>p6 p6>p14 p0>p2 p18>p19 p0>p4 p2>p19 p6>p15",
+      "p9=p18",
+    );
     const random = seededRandom(2);
     const shuffled = (tree: Tree): Tree => {
       const order = <T,>(list: T[]) => list.map((item) => ({ item, key: random() })).sort((a, b) => a.key - b.key).map(({ item }) => item);
       return { people: order(tree.people), parentChild: order(tree.parentChild), partners: order(tree.partners) };
     };
-    const trees = [inLaws, uncle("Gran=Gramps Uncle=Girl"), uncle("Gran=Gramps")];
+    const trees = [inLaws, uncle("Gran=Gramps Uncle=Girl"), uncle("Gran=Gramps"), halfSibling];
     for (const tree of [...trees, ...trees.flatMap((t) => Array.from({ length: 100 }, () => shuffled(t)))]) {
       const layout = layoutTree(tree);
       expect(sharedSegments(layout), JSON.stringify(tree)).toEqual([]);
       expect(crossedCards(layout), JSON.stringify(tree)).toEqual([]);
+      for (const line of layout.lines) expect(Math.abs(line.to.x - centreX(layout, line.childId))).toBeLessThan(CARD_WIDTH / 2);
     }
     const mum = linesTo(layoutTree(inLaws), "Mum");
     expect(mum.map((l) => l.parentIds.sort())).toEqual([["MB", "PB"]]);

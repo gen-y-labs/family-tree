@@ -75,7 +75,7 @@ function moveOffDrops(lines: Route[], rowUnder: (y: number) => number): Route[] 
         setOf(other) !== setOf(line),
     );
     if (!onDrop) return line;
-    return { ...line, to: { ...line.to, x: line.to.x + Math.sign(line.from.x - line.to.x) * CARD_GAP } };
+    return { ...line, to: { ...line.to, x: line.to.x + (Math.sign(line.from.x - line.to.x) || 1) * CARD_GAP } };
   });
 }
 
