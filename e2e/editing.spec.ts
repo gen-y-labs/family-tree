@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { expect, ownServerTest, personButton, signInAs, test } from "./test";
 
 type Tree = { people: { id: string; givenName: string; familyName: string; [key: string]: unknown }[]; parentChild: unknown[]; partners: unknown[] };
@@ -10,6 +10,21 @@ const alertRegion = (page: Page) => page.locator(".tree-screen .messages [role=a
 async function openPerson(page: Page, name: string) {
   await personButton(page, name).click();
   await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+}
+
+async function openAs(browser: Browser, baseURL: string, email: string) {
+  const context = await browser.newContext({ baseURL });
+  await signInAs(context, email);
+  const page = await context.newPage();
+  await page.goto("/");
+  return page;
+}
+
+async function deletePerson(page: Page, name: string) {
+  await openPerson(page, name);
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
 }
 
 async function box(page: Page, name: string) {
@@ -263,22 +278,16 @@ ownServerTest("others see a save after the redeploy (criterion 22)", async ({ pa
   await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
 
   await app.redeploy();
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const cleo = await other.newPage();
-  await cleo.goto("/");
+  const cleo = await openAs(browser, app.url, "cleo@example.com");
   await openPerson(cleo, "Finn Example");
   await expect(cleo.locator(".details")).toContainText("1990, Harrogate");
-  await other.close();
+  await cleo.context().close();
 });
 
 ownServerTest("a stale save is refused, and Load latest keeps both changes (criterion 23)", async ({ page, context, browser, app }) => {
   await signInAs(context, "ben@example.com");
   await page.goto("/");
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const b = await other.newPage();
-  await b.goto("/");
+  const b = await openAs(browser, app.url, "cleo@example.com");
 
   await openPerson(page, "Dora Example");
   await page.getByRole("button", { name: "Edit" }).click();
@@ -303,16 +312,13 @@ ownServerTest("a stale save is refused, and Load latest keeps both changes (crit
   await page.getByRole("button", { name: "Save" }).click();
   await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
   expect(savedTree(app.fake.files).people.find((p) => p.id === "p_dora")).toMatchObject({ givenName: "Dorothy", birthPlace: "Hull" });
-  await other.close();
+  await b.context().close();
 });
 
 ownServerTest("after Load latest, a field both changed keeps the editor's value and says the latest one", async ({ page, context, browser, app }) => {
   await signInAs(context, "ben@example.com");
   await page.goto("/");
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const b = await other.newPage();
-  await b.goto("/");
+  const b = await openAs(browser, app.url, "cleo@example.com");
   await openPerson(page, "Ada Example");
   await page.getByRole("button", { name: "Edit" }).click();
   await openPerson(b, "Ada Example");
@@ -330,16 +336,13 @@ ownServerTest("after Load latest, a field both changed keeps the editor's value 
   await expect(page.getByLabel("Birth place")).toHaveAccessibleDescription("Someone else changed this to: Hull.");
   await expect(page.getByLabel("Death place")).toHaveAccessibleDescription("Someone else cleared this.");
   await expect(statusRegion(page)).toHaveText("Someone else also changed 2 fields. Check them, then press Save again.");
-  await other.close();
+  await b.context().close();
 });
 
 ownServerTest("after Load latest, a date both changed keeps the editor's whole date", async ({ page, context, browser, app }) => {
   await signInAs(context, "ben@example.com");
   await page.goto("/");
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const b = await other.newPage();
-  await b.goto("/");
+  const b = await openAs(browser, app.url, "cleo@example.com");
   await openPerson(page, "Dora Example");
   await page.getByRole("button", { name: "Edit" }).click();
   await openPerson(b, "Dora Example");
@@ -363,7 +366,7 @@ ownServerTest("after Load latest, a date both changed keeps the editor's whole d
   await page.getByRole("button", { name: "Save" }).click();
   await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
   expect(savedTree(app.fake.files).people.find((p) => p.id === "p_dora")!.birthDate).toBe("1962-05-03");
-  await other.close();
+  await b.context().close();
 });
 
 ownServerTest("after Load latest, a person someone else deleted is reported", async ({ page, context, browser, app }) => {
@@ -372,14 +375,8 @@ ownServerTest("after Load latest, a person someone else deleted is reported", as
   await openPerson(page, "Gus Example");
   await page.getByRole("button", { name: "Edit" }).click();
 
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const b = await other.newPage();
-  await b.goto("/");
-  await openPerson(b, "Gus Example");
-  await b.getByRole("button", { name: "Delete" }).click();
-  await b.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+  const b = await openAs(browser, app.url, "cleo@example.com");
+  await deletePerson(b, "Gus Example");
 
   await page.getByLabel("Birth place").fill("Ripon");
   await page.getByRole("button", { name: "Save" }).click();
@@ -389,7 +386,7 @@ ownServerTest("after Load latest, a person someone else deleted is reported", as
   );
   await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
   expect(savedTree(app.fake.files).people.some((p) => p.id === "p_gus")).toBe(false);
-  await other.close();
+  await b.context().close();
 });
 
 ownServerTest("Load latest leaves focus when someone else deleted the focused person", async ({ page, context, browser, app }) => {
@@ -399,14 +396,8 @@ ownServerTest("Load latest leaves focus when someone else deleted the focused pe
   await page.getByRole("button", { name: "Focus" }).click();
   await expect(page.getByText("Showing Gus Example's family")).toBeVisible();
 
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const b = await other.newPage();
-  await b.goto("/");
-  await openPerson(b, "Gus Example");
-  await b.getByRole("button", { name: "Delete" }).click();
-  await b.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
-  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+  const b = await openAs(browser, app.url, "cleo@example.com");
+  await deletePerson(b, "Gus Example");
 
   await openPerson(page, "Ben Example");
   await page.getByRole("button", { name: "Edit" }).click();
@@ -415,16 +406,13 @@ ownServerTest("Load latest leaves focus when someone else deleted the focused pe
   await page.getByRole("button", { name: "Load latest" }).click();
   await expect(page.getByText("Showing Gus Example's family")).toHaveCount(0);
   await expect(personButton(page, "Dora Example")).toBeVisible();
-  await other.close();
+  await b.context().close();
 });
 
 ownServerTest("after Load latest, a death detail someone else changed shows while Living is picked", async ({ page, context, browser, app }) => {
   await signInAs(context, "ben@example.com");
   await page.goto("/");
-  const other = await browser.newContext({ baseURL: app.url });
-  await signInAs(other, "cleo@example.com");
-  const b = await other.newPage();
-  await b.goto("/");
+  const b = await openAs(browser, app.url, "cleo@example.com");
   await openPerson(page, "Ada Example");
   await page.getByRole("button", { name: "Edit" }).click();
   await openPerson(b, "Ada Example");
@@ -439,7 +427,7 @@ ownServerTest("after Load latest, a death detail someone else changed shows whil
   await expect(page.getByRole("group", { name: "Living or deceased" })).toHaveAccessibleDescription(
     "Death place: Someone else changed this to: Whitby.",
   );
-  await other.close();
+  await b.context().close();
 });
 
 test.describe("save errors", () => {
