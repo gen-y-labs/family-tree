@@ -237,6 +237,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       historyEntryRef.current = false;
       dirtyRef.current = false;
       setSheet(null);
+      setConfirm(null);
       setStale(null);
       setAlert("");
       focusCard(returnFocusRef.current);

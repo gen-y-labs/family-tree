@@ -205,6 +205,20 @@ ownServerTest("delete a person through the panel (criterion 18)", async ({ page,
   expect(savedTree(app.fake.files).people.map((p) => p.id)).toEqual(["p_ada", "p_carl", "p_ben", "p_dora", "p_eve", "p_finn", "p_hana"]);
 });
 
+ownServerTest("Back closes the delete dialog with the panel and deletes nothing", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Hana Whitlock");
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".sheet")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(personButton(page, "Hana Whitlock")).toBeVisible();
+  expect(app.fake.commits).toEqual([]);
+});
+
 ownServerTest("unlink asks first and removes one link", async ({ page, context, app }) => {
   await signInAs(context, "ben@example.com");
   await page.goto("/");
