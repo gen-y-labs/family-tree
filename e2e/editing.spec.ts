@@ -151,6 +151,7 @@ ownServerTest("delete a person through the panel (criterion 18)", async ({ page,
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
   await expect(personButton(page, "Gus Example")).toHaveCount(0);
+  await expect(personButton(page, "Ben Example")).toBeFocused();
   await expect(personButton(page, "Finn Example")).toBeVisible();
   expect(savedTree(app.fake.files).people.map((p) => p.id)).toEqual(["p_ada", "p_carl", "p_ben", "p_dora", "p_eve", "p_finn", "p_hana"]);
 });
@@ -439,4 +440,18 @@ test("each Add relative step takes focus, and Escape still closes the form", asy
   await expect(page.getByRole("heading", { level: 2, name: "Add child: a new person" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator(".sheet")).toHaveCount(0);
+});
+
+test("focus comes back after Add person and moves to a person picked in search", async ({ page, context }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  const addPerson = page.locator(".toolbar").getByRole("button", { name: "Add person" });
+  await addPerson.click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.locator(".sheet")).toHaveCount(0);
+  await expect(addPerson).toBeFocused();
+
+  await page.getByRole("searchbox", { name: "Search" }).fill("gus");
+  await page.locator(".search-results").getByRole("button", { name: "Gus Example, born 1993" }).click();
+  await expect(personButton(page, "Gus Example")).toBeFocused();
 });

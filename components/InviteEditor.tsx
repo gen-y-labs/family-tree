@@ -110,6 +110,15 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
     setStatus(bothChangedMessage(conflicts.length));
   }
 
+  function rowOf(emails: string[] | null): number {
+    return emails ? invites.relatives.findIndex((r) => sameRelative(r, emails)) : -1;
+  }
+
+  function closeForm(row: number) {
+    setEditing(null);
+    requestAnimationFrame(() => document.getElementById(row >= 0 ? `edit-relative-${row}` : "add-relative")?.focus());
+  }
+
   function startEdit(relative: Relative) {
     setStatus("");
     setAlert("");
@@ -132,7 +141,8 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
     const next: Invites = form.openedEmails
       ? { relatives: invites.relatives.map((r) => (sameRelative(r, form.openedEmails!) ? relative : r)) }
       : { relatives: [...invites.relatives, relative] };
-    commit(next, () => setEditing(null));
+    const row = rowOf(form.openedEmails);
+    commit(next, () => closeForm(row));
   }
 
   function submit(event: FormEvent) {
@@ -210,13 +220,18 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
           </tr>
         </thead>
         <tbody>
-          {invites.relatives.map((relative) => (
+          {invites.relatives.map((relative, row) => (
             <tr key={relative.emails.join(",")}>
               <td data-label="Name">{relative.name}</td>
               <td data-label="Role">{relative.role === "admin" ? "Admin" : "Member"}</td>
               <td data-label="Emails">{relative.emails.join(", ")}</td>
               <td className="row-actions">
-                <button type="button" onClick={() => startEdit(relative)} aria-label={`Edit ${relative.name}`}>
+                <button
+                  type="button"
+                  id={`edit-relative-${row}`}
+                  onClick={() => startEdit(relative)}
+                  aria-label={`Edit ${relative.name}`}
+                >
                   Edit
                 </button>
                 <button
@@ -235,7 +250,7 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
       </table>
 
       {!editing && (
-        <button type="button" className="primary" onClick={startAdd}>
+        <button type="button" id="add-relative" className="primary" onClick={startAdd}>
           Add relative
         </button>
       )}
@@ -299,7 +314,7 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
             <button type="submit" className="primary" disabled={saving || Boolean(editing.gone)}>
               {saving ? "Saving..." : "Save"}
             </button>
-            <button type="button" onClick={() => setEditing(null)}>
+            <button type="button" onClick={() => closeForm(rowOf(editing.openedEmails))}>
               Cancel
             </button>
           </div>

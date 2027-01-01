@@ -18,6 +18,8 @@ import {
   linkCount,
   linkSentence,
   newPersonId,
+  parentIds,
+  partnerIds,
   removeLink,
   updatePerson,
   type Relation,
@@ -105,6 +107,14 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
 
 const nodeTypes = { box: BoxNode };
 
+// A card off screen is not drawn, and a new-person form has no card, so focus falls back to "Add person".
+function focusCard(id: string | null) {
+  requestAnimationFrame(() => {
+    const card = id ? document.querySelector<HTMLElement>(`[data-person-id="${id}"]`) : null;
+    (card ?? document.getElementById("add-person"))?.focus();
+  });
+}
+
 export default function TreeView(props: Props) {
   return (
     <ReactFlowProvider>
@@ -173,6 +183,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       historyEntryRef.current = true;
     }
     if (next.view === "details") returnFocusRef.current = next.personId;
+    if (next.view === "new") returnFocusRef.current = null;
     setStatus("");
     setSheet(next);
   }, []);
@@ -224,8 +235,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       setSheet(null);
       setStale(null);
       setAlert("");
-      const id = returnFocusRef.current;
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-person-id="${id}"]`)?.focus());
+      focusCard(returnFocusRef.current);
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -351,8 +361,10 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       confirmLabel: "Delete",
       onConfirm: () => {
         setConfirm(null);
+        const relatives = [...parentIds(tree, person.id), ...partnerIds(tree, person.id), ...childIds(tree, person.id)];
         commit(deletePerson(tree, person.id), () => {
           if (focusId === person.id) setFocusId(null);
+          returnFocusRef.current = relatives[0] ?? null;
           closeSheet();
         });
       },
@@ -470,7 +482,10 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       <Toolbar
         tree={tree}
         isAdmin={isAdmin}
-        onPick={pick}
+        onPick={(person) => {
+          pick(person);
+          focusCard(person.id);
+        }}
         onAddPerson={() => openSheet({ view: "new" })}
         onZoomIn={() => flow.zoomIn()}
         onZoomOut={() => flow.zoomOut()}

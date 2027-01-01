@@ -23,7 +23,7 @@ export default function Toolbar({ tree, isAdmin, onPick, onAddPerson, onZoomIn, 
   return (
     <header className="toolbar">
       <SearchBox id="tree-search" label="Search" tree={tree} onPick={onPick} />
-      <button type="button" onClick={onAddPerson}>
+      <button type="button" id="add-person" onClick={onAddPerson}>
         Add person
       </button>
       <div className="zoom-group" role="group" aria-label="Zoom">

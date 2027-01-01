@@ -33,6 +33,7 @@ async function addRelative(page: Page, name: string, role: "Member" | "Admin", e
   await page.getByLabel("Email 1").fill(email);
   await page.getByRole("button", { name: "Save" }).click();
   await expect(statusRegion(page)).toHaveText(SAVED);
+  await expect(page.getByRole("button", { name: "Add relative" })).toBeFocused();
 }
 
 ownServerTest("a removed relative's existing session is refused after the redeploy (criterion 7)", async ({ page, context, browser, app }) => {
@@ -117,6 +118,8 @@ ownServerTest("the last admin cannot be removed or made a member (criterion 11)"
   await page.getByRole("dialog").getByRole("button", { name: "Make me a member" }).click();
   await expect(alertRegion(page)).toHaveText("The family needs at least one admin.");
   await expect(alertRegion(page)).toBeInViewport();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Edit Ada Example" })).toBeFocused();
   expect(app.fake.commits).toEqual([]);
 });
 
@@ -145,6 +148,7 @@ ownServerTest("a stale invite-list save is refused, and Load latest keeps both c
   await page.getByRole("button", { name: "Save" }).click();
   await expect(statusRegion(page)).toHaveText(SAVED);
   expect(savedInvites(app.fake.files).relatives[2]).toEqual({ name: "Cleo Quinn", role: "admin", emails: ["cleo@example.com"] });
+  await expect(page.getByRole("button", { name: "Edit Cleo Quinn" })).toBeFocused();
   await b.context().close();
 });
 
