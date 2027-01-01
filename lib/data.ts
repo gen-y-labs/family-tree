@@ -14,7 +14,7 @@ export function gitBlobSha(bytes: Buffer): string {
 function readBytes(name: string): Buffer {
   const dataDir = process.env.DATA_DIR;
   if (!dataDir || dataDir === "data") return readFileSync(path.join(process.cwd(), "data", name));
-  return readFileSync(path.join(/*turbopackIgnore: true*/ process.cwd(), dataDir, name));
+  return readFileSync(path.resolve(/*turbopackIgnore: true*/ process.cwd(), dataDir, name));
 }
 
 function readDataFile(name: string): { data: unknown; baseSha: string } {

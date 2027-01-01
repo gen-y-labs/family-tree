@@ -80,3 +80,12 @@ export function storedFromParts(parts: DateParts): PartsResult {
   }
   return { ok: true, value };
 }
+
+export function lifeYears(person: { birthDate?: string; deathDate?: string; living: boolean }): string {
+  const born = yearOf(person.birthDate);
+  const died = yearOf(person.deathDate);
+  if (born && died) return `${born} to ${died}`;
+  if (died) return `Died ${died}`;
+  if (born) return person.living ? `Born ${born}` : `Born ${born}, deceased`;
+  return person.living ? "" : "Deceased";
+}

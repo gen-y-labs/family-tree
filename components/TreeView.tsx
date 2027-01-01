@@ -1,0 +1,525 @@
+"use client";
+
+import "@xyflow/react/dist/style.css";
+import { ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal, type Node, type NodeProps } from "@xyflow/react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { lifeYears } from "@/lib/dates";
+import { CARD_GAP, CARD_HEIGHT, CARD_WIDTH, layoutTree } from "@/lib/layout";
+import { SAVED, sendSave } from "@/lib/save";
+import { fullName, validateTree, type Person, type Tree } from "@/lib/schema";
+import {
+  addLink,
+  addPerson,
+  childIds,
+  deletePerson,
+  findPerson,
+  focusSet,
+  hiddenByCollapse,
+  linkCount,
+  linkSentence,
+  newPersonId,
+  removeLink,
+  updatePerson,
+  type Relation,
+} from "@/lib/tree";
+import ConfirmDialog from "./ConfirmDialog";
+import PersonForm, { type FormHandle, type NewPerson } from "./PersonForm";
+import PersonPanel, { AddRelative } from "./PersonPanel";
+import Toolbar from "./Toolbar";
+
+const OPENING_ZOOM = 1;
+const MIN_ZOOM = 0.3;
+const MAX_ZOOM = 2;
+const TOP_MARGIN = 32;
+const STALE_TREE =
+  "Not saved yet. The tree changed since you opened it. Load the latest, then save again. Your typing is kept.";
+
+type Sheet =
+  | { view: "details"; personId: string }
+  | { view: "edit"; person: Person }
+  | { view: "new" }
+  | { view: "add"; person: Person; relation: Relation };
+
+type Confirm = { message: string; confirmLabel: string; cancelLabel?: string; onConfirm: () => void };
+
+type Props = { initialTree: Tree; initialBaseSha: string; isAdmin: boolean };
+
+type TreeContextValue = {
+  tree: Tree;
+  collapsed: Set<string>;
+  selectedId: string | null;
+  onOpen: (id: string) => void;
+  onToggle: (id: string) => void;
+};
+const TreeContext = createContext<TreeContextValue | null>(null);
+
+function visibleSet(tree: Tree, focusId: string | null, collapsed: Set<string>): Set<string> {
+  const hidden = hiddenByCollapse(tree, collapsed);
+  const base = focusId ? focusSet(tree, focusId) : tree.people.map((p) => p.id);
+  return new Set([...base].filter((id) => !hidden.has(id)));
+}
+
+function PersonCard({ id }: { id: string }) {
+  const { tree, collapsed, selectedId, onOpen, onToggle } = useContext(TreeContext)!;
+  const person = findPerson(tree, id)!;
+  const name = fullName(person);
+  const years = lifeYears(person);
+  const isCollapsed = collapsed.has(id);
+  return (
+    <div className={`card${selectedId === id ? " selected" : ""}`} style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}>
+      <button
+        type="button"
+        className="person"
+        data-person-id={id}
+        aria-label={years ? `${name}, ${years}` : name}
+        onClick={() => onOpen(id)}
+      >
+        <span className="name">{name}</span>
+        <span className="years">{years}</span>
+      </button>
+      {childIds(tree, id).length > 0 && (
+        <button
+          type="button"
+          className="collapse"
+          aria-label={`${isCollapsed ? "Show" : "Hide"} ${name}'s descendants`}
+          aria-expanded={!isCollapsed}
+          onClick={() => onToggle(id)}
+        >
+          {isCollapsed ? "+" : "-"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function BoxNode({ data }: NodeProps<Node<{ memberIds: string[] }>>) {
+  return (
+    <div className="box" style={{ gap: CARD_GAP }}>
+      {data.memberIds.map((id) => (
+        <PersonCard key={id} id={id} />
+      ))}
+    </div>
+  );
+}
+
+const nodeTypes = { box: BoxNode };
+
+export default function TreeView(props: Props) {
+  return (
+    <ReactFlowProvider>
+      <TreeScreen {...props} />
+    </ReactFlowProvider>
+  );
+}
+
+function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
+  const flow = useReactFlow();
+  const [tree, setTree] = useState(initialTree);
+  const [baseSha, setBaseSha] = useState(initialBaseSha);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [status, setStatus] = useState("");
+  const [alert, setAlert] = useState("");
+  const [stale, setStale] = useState<{ data: Tree; baseSha: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const savingRef = useRef(false);
+  const formRef = useRef<FormHandle>(null);
+  const dirtyRef = useRef(false);
+  const closingRef = useRef(false);
+  const historyEntryRef = useRef(false);
+  const returnFocusRef = useRef<string | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+
+  const visible = useMemo(() => visibleSet(tree, focusId, collapsed), [tree, focusId, collapsed]);
+  const layout = useMemo(() => layoutTree(tree, visible), [tree, visible]);
+  const nodes = useMemo<Node<{ memberIds: string[] }>[]>(
+    () =>
+      layout.boxes.map((box) => ({
+        id: box.id,
+        type: "box",
+        position: { x: box.x, y: box.y },
+        width: box.width,
+        height: box.height,
+        data: { memberIds: box.memberIds },
+        draggable: false,
+        selectable: false,
+        focusable: false,
+      })),
+    [layout],
+  );
+
+  const showTop = useCallback(() => {
+    const width = canvasRef.current?.clientWidth ?? window.innerWidth;
+    flow.setViewport({
+      x: width / 2 - layout.top.x * OPENING_ZOOM,
+      y: TOP_MARGIN - layout.top.y * OPENING_ZOOM,
+      zoom: OPENING_ZOOM,
+    });
+  }, [flow, layout]);
+
+  const selectedId = sheet?.view === "details" ? sheet.personId : null;
+
+  const openSheet = useCallback((next: Sheet) => {
+    if (!historyEntryRef.current) {
+      window.history.pushState({ familySheet: true }, "");
+      historyEntryRef.current = true;
+    }
+    if (next.view === "details") returnFocusRef.current = next.personId;
+    setSheet(next);
+  }, []);
+
+  // Opening a sheet adds a history entry, so Back closes it instead of leaving the app.
+  const closeSheet = useCallback(() => {
+    closingRef.current = true;
+    window.history.back();
+  }, []);
+
+  const askToDiscard = useCallback(() => {
+    setConfirm({
+      message: "Discard your changes?",
+      confirmLabel: "Discard",
+      cancelLabel: "Keep editing",
+      onConfirm: () => {
+        setConfirm(null);
+        closeSheet();
+      },
+    });
+  }, [closeSheet]);
+
+  const requestClose = useCallback(() => {
+    if (dirtyRef.current) askToDiscard();
+    else closeSheet();
+  }, [askToDiscard, closeSheet]);
+
+  useEffect(() => {
+    function onPopState() {
+      if (!closingRef.current && dirtyRef.current) {
+        window.history.pushState({ familySheet: true }, "");
+        askToDiscard();
+        return;
+      }
+      if (!historyEntryRef.current) return;
+      closingRef.current = false;
+      historyEntryRef.current = false;
+      dirtyRef.current = false;
+      setSheet(null);
+      setStale(null);
+      const id = returnFocusRef.current;
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-person-id="${id}"]`)?.focus());
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [askToDiscard]);
+
+  const sheetKey = sheet ? `${sheet.view}:${"personId" in sheet ? sheet.personId : "person" in sheet ? sheet.person.id : ""}` : "";
+  useEffect(() => {
+    if (sheetKey) document.getElementById("sheet-heading")?.focus();
+  }, [sheetKey]);
+
+  const onDirtyChange = useCallback((dirty: boolean) => {
+    dirtyRef.current = dirty;
+  }, []);
+
+  async function commit(next: Tree, afterSave: () => void) {
+    if (savingRef.current) return;
+    const checked = validateTree(next);
+    if (!checked.ok) {
+      setStatus("");
+      setAlert(checked.message);
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    setAlert("");
+    setStale(null);
+    setStatus("Saving...");
+    const outcome = await sendSave("tree", baseSha, checked.data);
+    savingRef.current = false;
+    setSaving(false);
+    if (outcome.kind === "saved") {
+      setTree(checked.data);
+      setBaseSha(outcome.baseSha);
+      setStatus(SAVED);
+      dirtyRef.current = false;
+      afterSave();
+      return;
+    }
+    setStatus("");
+    if (outcome.kind === "stale") {
+      setStale({ data: outcome.data, baseSha: outcome.baseSha });
+      setAlert(STALE_TREE);
+    } else {
+      setAlert(outcome.message);
+    }
+  }
+
+  function loadLatest() {
+    if (!stale) return;
+    setTree(stale.data);
+    setBaseSha(stale.baseSha);
+    setStale(null);
+    setAlert("");
+    setStatus(formRef.current?.mergeLatest(stale.data) ?? "");
+    if (sheet?.view === "details" && !findPerson(stale.data, sheet.personId)) closeSheet();
+  }
+
+  function centreOn(id: string, layoutNow = layout) {
+    const card = layoutNow.cards.get(id);
+    if (!card) return;
+    flow.setCenter(card.x + CARD_WIDTH / 2, card.y + CARD_HEIGHT / 2, { zoom: Math.max(flow.getZoom(), OPENING_ZOOM) });
+  }
+
+  function pick(person: Person) {
+    let nextFocus = focusId;
+    let nextCollapsed = collapsed;
+    if (!visible.has(person.id)) {
+      if (focusId && !focusSet(tree, focusId).has(person.id)) nextFocus = null;
+      nextCollapsed = new Set([...collapsed].filter((id) => !hiddenByCollapse(tree, [id]).has(person.id)));
+      setFocusId(nextFocus);
+      setCollapsed(nextCollapsed);
+    }
+    centreOn(person.id, layoutTree(tree, visibleSet(tree, nextFocus, nextCollapsed)));
+    returnFocusRef.current = person.id;
+  }
+
+  const toggle = useCallback((id: string) => {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  function saveNew(fields: NewPerson, link?: { to: Person; relation: Relation }) {
+    const id = newPersonId(tree);
+    let next = addPerson(tree, { id, ...fields });
+    if (link) next = addLink(next, link.to.id, link.relation, id);
+    commit(next, () => {
+      const shownId = link ? link.to.id : id;
+      returnFocusRef.current = shownId;
+      setSheet({ view: "details", personId: shownId });
+      if (link) return;
+      setFocusId(null);
+      centreOn(id, layoutTree(next, visibleSet(next, null, collapsed)));
+    });
+  }
+
+  function confirmDelete(person: Person) {
+    const links = linkCount(tree, person.id);
+    const middle = links === 0 ? "" : ` This also removes ${links} ${links === 1 ? "link" : "links"}.`;
+    setConfirm({
+      message: `Delete ${fullName(person)}?${middle} This cannot be undone in the app.`,
+      confirmLabel: "Delete",
+      onConfirm: () => {
+        setConfirm(null);
+        commit(deletePerson(tree, person.id), () => {
+          if (focusId === person.id) setFocusId(null);
+          closeSheet();
+        });
+      },
+    });
+  }
+
+  function confirmUnlink(person: Person, relation: Relation, otherId: string) {
+    const other = findPerson(tree, otherId)!;
+    setConfirm({
+      message: `Remove the link: ${linkSentence(fullName(person), relation, fullName(other))}?`,
+      confirmLabel: "Remove",
+      onConfirm: () => {
+        setConfirm(null);
+        commit(removeLink(tree, person.id, relation, otherId), () => {});
+      },
+    });
+  }
+
+  function sheetContent() {
+    if (!sheet) return null;
+    if (sheet.view === "new") {
+      return (
+        <PersonForm
+          ref={formRef}
+          heading="Add person"
+          saving={saving}
+          onSave={(fields) => saveNew(fields)}
+          onCancel={requestClose}
+          onDirtyChange={onDirtyChange}
+        />
+      );
+    }
+    if (sheet.view === "edit") {
+      return (
+        <PersonForm
+          ref={formRef}
+          person={sheet.person}
+          heading={`Edit ${fullName(sheet.person)}`}
+          saving={saving}
+          onSave={(fields) =>
+            commit(updatePerson(tree, { id: sheet.person.id, ...fields }), () =>
+              setSheet({ view: "details", personId: sheet.person.id }),
+            )
+          }
+          onCancel={() => (dirtyRef.current ? askToDiscard() : setSheet({ view: "details", personId: sheet.person.id }))}
+          onDirtyChange={onDirtyChange}
+        />
+      );
+    }
+    if (sheet.view === "add") {
+      const { person, relation } = sheet;
+      return (
+        <AddRelative
+          formRef={formRef}
+          tree={tree}
+          person={person}
+          relation={relation}
+          saving={saving}
+          onLinkExisting={(otherId) =>
+            commit(addLink(tree, person.id, relation, otherId), () => setSheet({ view: "details", personId: person.id }))
+          }
+          onAddNew={(fields) => saveNew(fields, { to: person, relation })}
+          onCancel={() => (dirtyRef.current ? askToDiscard() : setSheet({ view: "details", personId: person.id }))}
+          onDirtyChange={onDirtyChange}
+        />
+      );
+    }
+    const person = findPerson(tree, sheet.personId);
+    if (!person) return null;
+    return (
+      <PersonPanel
+        tree={tree}
+        person={person}
+        saving={saving}
+        onSelect={(id) => {
+          returnFocusRef.current = id;
+          setSheet({ view: "details", personId: id });
+          pick(findPerson(tree, id)!);
+        }}
+        onEdit={() => setSheet({ view: "edit", person })}
+        onFocus={() => {
+          setFocusId(person.id);
+          setCollapsed(new Set());
+          centreOn(person.id, layoutTree(tree, visibleSet(tree, person.id, new Set())));
+        }}
+        onAdd={(relation) => setSheet({ view: "add", person, relation })}
+        onDelete={() => confirmDelete(person)}
+        onUnlink={(relation, otherId) => confirmUnlink(person, relation, otherId)}
+      />
+    );
+  }
+
+  const focused = focusId ? findPerson(tree, focusId) : undefined;
+  const context = useMemo(
+    () => ({ tree, collapsed, selectedId, onOpen: (id: string) => openSheet({ view: "details", personId: id }), onToggle: toggle }),
+    [tree, collapsed, selectedId, openSheet, toggle],
+  );
+
+  return (
+    <div className="tree-screen">
+      <Toolbar
+        tree={tree}
+        isAdmin={isAdmin}
+        onPick={pick}
+        onAddPerson={() => openSheet({ view: "new" })}
+        onZoomIn={() => flow.zoomIn()}
+        onZoomOut={() => flow.zoomOut()}
+        onBackToTop={showTop}
+      />
+      {focused && (
+        <div className="focus-bar">
+          <span>Showing {fullName(focused)}&apos;s family</span>
+          <button type="button" onClick={() => setFocusId(null)}>
+            Show everyone
+          </button>
+        </div>
+      )}
+      <div className="messages">
+        <p role="status">{status}</p>
+        <div role="alert">
+          {alert && <p>{alert}</p>}
+          {stale && (
+            <button type="button" className="primary" onClick={loadLatest}>
+              Load latest
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="canvas" ref={canvasRef}>
+        {tree.people.length === 0 ? (
+          <div className="empty">
+            <p>No one here yet. Add the first person.</p>
+            <button type="button" className="primary" onClick={() => openSheet({ view: "new" })}>
+              Add person
+            </button>
+          </div>
+        ) : (
+          <TreeContext.Provider value={context}>
+            <ReactFlow
+              nodes={nodes}
+              edges={[]}
+              nodeTypes={nodeTypes}
+              onInit={showTop}
+              minZoom={MIN_ZOOM}
+              maxZoom={MAX_ZOOM}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              nodesFocusable={false}
+              edgesFocusable={false}
+              elementsSelectable={false}
+              zoomOnDoubleClick={false}
+              onlyRenderVisibleElements
+            >
+              <ViewportPortal>
+                <svg className="lines" width="1" height="1" aria-hidden="true">
+                  {tree.partners
+                    .filter(({ a, b }) => layout.cards.has(a) && layout.cards.has(b))
+                    .map(({ a, b }) => {
+                      const [left, right] = [layout.cards.get(a)!, layout.cards.get(b)!].sort((p, q) => p.x - q.x);
+                      if (left.y !== right.y || right.x - left.x !== CARD_WIDTH + CARD_GAP) return null;
+                      const y = left.y + CARD_HEIGHT / 2;
+                      return <path key={`${a}-${b}`} d={`M ${left.x + CARD_WIDTH} ${y} H ${right.x}`} />;
+                    })}
+                  {layout.lines.map((line) => {
+                    const bend = line.to.y - 40;
+                    return (
+                      <path
+                        key={`${line.childId}-${line.parentIds.join("-")}`}
+                        d={`M ${line.from.x} ${line.from.y} V ${bend} H ${line.to.x} V ${line.to.y}`}
+                      />
+                    );
+                  })}
+                </svg>
+              </ViewportPortal>
+            </ReactFlow>
+          </TreeContext.Provider>
+        )}
+      </div>
+      {sheet && (
+        <section
+          className="sheet"
+          aria-labelledby="sheet-heading"
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !confirm) requestClose();
+          }}
+        >
+          <div className="sheet-top">
+            <button type="button" className="close" onClick={requestClose}>
+              Close
+            </button>
+          </div>
+          <div className="sheet-body">{sheetContent()}</div>
+        </section>
+      )}
+      {confirm && (
+        <ConfirmDialog
+          message={confirm.message}
+          confirmLabel={confirm.confirmLabel}
+          cancelLabel={confirm.cancelLabel}
+          onConfirm={confirm.onConfirm}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
+    </div>
+  );
+}
