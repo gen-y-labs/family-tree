@@ -1,0 +1,330 @@
+import type { Page } from "@playwright/test";
+import { expect, ownServerTest, personButton, signInAs, test } from "./test";
+
+type Tree = { people: { id: string; givenName: string; familyName: string; [key: string]: unknown }[]; parentChild: unknown[]; partners: unknown[] };
+
+const savedTree = (files: Map<string, Buffer>): Tree => JSON.parse(files.get("data/tree.json")!.toString("utf8"));
+const statusRegion = (page: Page) => page.locator(".tree-screen > .messages [role=status]");
+const alertRegion = (page: Page) => page.locator(".tree-screen > .messages [role=alert]");
+
+async function openPerson(page: Page, name: string) {
+  await personButton(page, name).click();
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+}
+
+async function box(page: Page, name: string) {
+  return (await personButton(page, name).boundingBox())!;
+}
+
+ownServerTest.describe("add a person (criteria 14, 15)", () => {
+  ownServerTest.use({ data: { tree: "tree-empty.json", invites: "invites.json" } });
+
+  ownServerTest("from an empty tree, with every field", async ({ page, context, app }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await expect(page.getByText("No one here yet. Add the first person.")).toBeVisible();
+    await page.locator(".empty").getByRole("button", { name: "Add person" }).click();
+
+    await page.getByLabel("Given name").fill("Ivy");
+    await page.getByLabel("Family name").fill("Nakamura");
+    const birth = page.getByRole("group", { name: "Birth date" });
+    await birth.getByLabel("Year").fill("1932");
+    await birth.getByLabel("Month").selectOption({ label: "March" });
+    await page.getByLabel("Birth place").fill("Osaka");
+    await page.getByLabel("Deceased").check();
+    const death = page.getByRole("group", { name: "Death date" });
+    await death.getByLabel("Year").fill("2001");
+    await death.getByLabel("Month").selectOption({ label: "June" });
+    await death.getByLabel("Day").fill("9");
+    await page.getByLabel("Death place").fill("Kobe");
+    await page.getByRole("button", { name: "Save" }).click();
+
+    await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+    await expect(page.getByRole("button", { name: "Ivy Nakamura, 1932 to 2001" })).toBeVisible();
+    const details = page.locator(".details");
+    await expect(details).toContainText("March 1932, Osaka");
+    await expect(details).toContainText("9 June 2001, Kobe");
+    expect(savedTree(app.fake.files).people).toEqual([
+      expect.objectContaining({
+        givenName: "Ivy",
+        familyName: "Nakamura",
+        birthDate: "1932-03",
+        birthPlace: "Osaka",
+        deathDate: "2001-06-09",
+        deathPlace: "Kobe",
+        living: false,
+      }),
+    ]);
+  });
+
+  ownServerTest("a year and month show as entered, and a year alone stays a year", async ({ page, context, app }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await page.getByLabel("Given name").fill("Jon");
+    await page.getByLabel("Family name").fill("Park");
+    const birth = page.getByRole("group", { name: "Birth date" });
+    await birth.getByLabel("Year").fill("1932");
+    await birth.getByLabel("Month").selectOption({ label: "March" });
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.locator(".details")).toContainText("March 1932");
+    expect(savedTree(app.fake.files).people[0].birthDate).toBe("1932-03");
+
+    await page.getByRole("button", { name: "Edit" }).click();
+    await birth.getByLabel("Month").selectOption({ label: "No month" });
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.locator(".details dd").nth(2)).toHaveText("1932");
+    expect(savedTree(app.fake.files).people[0].birthDate).toBe("1932");
+  });
+
+  ownServerTest("a day without a month shows a field error", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await page.getByLabel("Given name").fill("Kay");
+    await page.getByLabel("Family name").fill("Lee");
+    const birth = page.getByRole("group", { name: "Birth date" });
+    await birth.getByLabel("Year").fill("1932");
+    await birth.getByLabel("Day").fill("4");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(birth.getByText("Pick a month before adding a day.")).toBeVisible();
+    await expect(birth.getByLabel("Year")).toHaveAccessibleDescription("Pick a month before adding a day.");
+  });
+});
+
+ownServerTest("add a child who is already in the tree (criterion 16)", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Eve Quarrington");
+  await page.getByRole("button", { name: "Add child" }).click();
+  await page.getByRole("button", { name: "Someone already in the tree" }).click();
+  await page.getByLabel("Find them by name").fill("hana");
+  await page.locator(".sheet").getByRole("button", { name: "Hana Whitlock, born 1985" }).click();
+  await expect(page.getByText("Eve Quarrington is the parent of Hana Whitlock.")).toBeVisible();
+  await page.locator(".sheet").getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  expect(savedTree(app.fake.files).parentChild).toContainEqual({ parentId: "p_eve", childId: "p_hana" });
+  await page.getByRole("button", { name: "Close" }).click();
+  expect((await box(page, "Hana Whitlock")).y).toBeGreaterThan((await box(page, "Eve Quarrington")).y);
+});
+
+ownServerTest("link two people as partners (criterion 17)", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Dora Example");
+  await page.getByRole("button", { name: "Add partner" }).click();
+  await page.getByRole("button", { name: "A new person" }).click();
+  await page.getByLabel("Given name").fill("Omar");
+  await page.getByLabel("Family name").fill("Haddad");
+  await expect(page.getByText("Dora Example and Omar Haddad are partners.")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  const omar = savedTree(app.fake.files).people.find((p) => p.givenName === "Omar")!;
+  expect(savedTree(app.fake.files).partners).toContainEqual({ a: "p_dora", b: omar.id });
+  await page.getByRole("button", { name: "Close" }).click();
+  const [dora, omarBox] = [await box(page, "Dora Example"), await box(page, "Omar Haddad")];
+  expect(Math.abs(dora.y - omarBox.y)).toBeLessThan(1);
+  expect(Math.abs(dora.x - omarBox.x)).toBeLessThan(260);
+});
+
+ownServerTest("delete a person through the panel (criterion 18)", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Gus Example");
+  await page.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Gus Example? This also removes 2 links. This cannot be undone in the app." });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  expect(app.fake.commits).toEqual([]);
+
+  await page.getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  await expect(personButton(page, "Gus Example")).toHaveCount(0);
+  await expect(personButton(page, "Finn Example")).toBeVisible();
+  expect(savedTree(app.fake.files).people.map((p) => p.id)).toEqual(["p_ada", "p_carl", "p_ben", "p_dora", "p_eve", "p_finn", "p_hana"]);
+});
+
+ownServerTest("unlink asks first and removes one link", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Hana Whitlock");
+  await page.getByRole("button", { name: "Remove the link: Dora Example is the parent of Hana Whitlock" }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove the link: Dora Example is the parent of Hana Whitlock?" });
+  await dialog.getByRole("button", { name: "Remove" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  expect(savedTree(app.fake.files).parentChild).not.toContainEqual({ parentId: "p_dora", childId: "p_hana" });
+});
+
+ownServerTest("edit a person (criterion 19)", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Ben Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Birth place").fill("Whitby");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.locator(".details")).toContainText("14 July 1958, Whitby");
+  expect(savedTree(app.fake.files).people.find((p) => p.id === "p_ben")!.birthPlace).toBe("Whitby");
+});
+
+ownServerTest("a person cannot become their own ancestor (criterion 20)", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  const tree = savedTree(app.fake.files);
+  const looped = { ...tree, parentChild: [...tree.parentChild, { parentId: "p_finn", childId: "p_ada" }] };
+  const response = await page.request.put("/api/save", {
+    data: { file: "tree", baseSha: "0".repeat(40), data: looped },
+  });
+  expect(response.status()).toBe(422);
+  expect((await response.json()).message).toBe("This would make Ada Example their own ancestor.");
+
+  await openPerson(page, "Ada Example");
+  await page.getByRole("button", { name: "Add parent" }).click();
+  await page.getByRole("button", { name: "Someone already in the tree" }).click();
+  await page.getByLabel("Find them by name").fill("finn");
+  await page.locator(".sheet").getByRole("button", { name: "Finn Example, born 1990" }).click();
+  await page.locator(".sheet").getByRole("button", { name: "Save" }).click();
+  await expect(alertRegion(page)).toHaveText("This would make Ada Example their own ancestor.");
+  expect(app.fake.commits).toEqual([]);
+});
+
+ownServerTest("a save commits with the member's email and shows at once (criterion 21)", async ({ page, context, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  let saves = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/save")) saves++;
+  });
+  await openPerson(page, "Dora Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Given name").fill("Dorothy");
+  await page.getByRole("button", { name: "Save" }).dblclick();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  await expect(page.getByRole("button", { name: "Dorothy Example, Born 1961" })).toBeVisible();
+  expect(saves).toBe(1);
+  expect(app.fake.commits).toMatchObject([{ path: "data/tree.json", authorName: "Ben Example", authorEmail: "ben@example.com" }]);
+});
+
+ownServerTest("others see a save after the redeploy (criterion 22)", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Finn Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Birth place").fill("Harrogate");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  await app.redeploy();
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const cleo = await other.newPage();
+  await cleo.goto("/");
+  await openPerson(cleo, "Finn Example");
+  await expect(cleo.locator(".details")).toContainText("1990, Harrogate");
+  await other.close();
+});
+
+ownServerTest("a stale save is refused, and Load latest keeps both changes (criterion 23)", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const b = await other.newPage();
+  await b.goto("/");
+
+  await openPerson(page, "Dora Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await openPerson(b, "Dora Example");
+  await b.getByRole("button", { name: "Edit" }).click();
+
+  await b.getByLabel("Birth place").fill("Hull");
+  await b.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  await page.getByLabel("Given name").fill("Dorothy");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(alertRegion(page)).toContainText(
+    "Not saved yet. The tree changed since you opened it. Load the latest, then save again. Your typing is kept.",
+  );
+  await expect(page.getByLabel("Given name")).toHaveValue("Dorothy");
+  expect(savedTree(app.fake.files).people.find((p) => p.id === "p_dora")).toMatchObject({ givenName: "Dora", birthPlace: "Hull" });
+
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await expect(page.getByLabel("Given name")).toHaveValue("Dorothy");
+  await expect(page.getByLabel("Birth place")).toHaveValue("Hull");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  expect(savedTree(app.fake.files).people.find((p) => p.id === "p_dora")).toMatchObject({ givenName: "Dorothy", birthPlace: "Hull" });
+  await other.close();
+});
+
+ownServerTest("after Load latest, a field both changed keeps the editor's value and says the latest one", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const b = await other.newPage();
+  await b.goto("/");
+  await openPerson(page, "Ada Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await openPerson(b, "Ada Example");
+  await b.getByRole("button", { name: "Edit" }).click();
+  await b.getByLabel("Birth place").fill("Hull");
+  await b.getByLabel("Death place").fill("");
+  await b.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  await page.getByLabel("Birth place").fill("Bradford");
+  await page.getByLabel("Death place").fill("Scarborough");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await expect(page.getByLabel("Birth place")).toHaveValue("Bradford");
+  await expect(page.getByLabel("Birth place")).toHaveAccessibleDescription("Someone else changed this to: Hull.");
+  await expect(page.getByLabel("Death place")).toHaveAccessibleDescription("Someone else cleared this.");
+  await expect(statusRegion(page)).toHaveText("Someone else also changed 2 fields. Check them, then press Save again.");
+  await other.close();
+});
+
+test.describe("save errors", () => {
+  test("a 401 keeps the form open with the typing", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Ripon");
+    await context.clearCookies();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(alertRegion(page)).toHaveText("You are signed out. Sign in in a new tab, then press Save again.");
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+  });
+
+  test("a network failure keeps the form open with the typing", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await page.route("**/api/save", (route) => route.abort("internetdisconnected"));
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Ripon");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(alertRegion(page)).toHaveText("Could not save. Check your connection and press Save again.");
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+    await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  test("closing a form with changes asks first", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Ripon");
+    await page.getByRole("button", { name: "Close" }).click();
+    const dialog = page.getByRole("dialog", { name: "Discard your changes?" });
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+    await page.getByRole("button", { name: "Close" }).click();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(page.locator(".sheet")).toHaveCount(0);
+    await expect(personButton(page, "Ben Example")).toBeFocused();
+  });
+});
