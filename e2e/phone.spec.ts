@@ -97,7 +97,8 @@ test.describe("phone @phone", () => {
     await expect(personButton(page, "Finn Example")).toHaveCount(0);
     await expect(personButton(page, "Gus Example")).toHaveCount(0);
     await page.getByRole("button", { name: "Show Ben Example's descendants" }).click();
-    await expect(personButton(page, "Finn Example")).toBeVisible();
+    // Only on-screen cards are drawn, and Finn is off screen on a narrow phone.
+    await expect(personButton(page, "Gus Example")).toBeVisible();
 
     await personButton(page, "Dora Example").click();
     await page.getByRole("button", { name: "Focus" }).click();
