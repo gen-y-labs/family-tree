@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
-const commitSha = process.env.COMMIT_SHA ?? "";
+// Vercel's Git connection sets VERCEL_GIT_COMMIT_SHA; the manual deploy workflow passes COMMIT_SHA.
+const commitSha = process.env.COMMIT_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "";
 if (!/^[0-9a-f]{40}$/.test(commitSha)) {
   throw new Error("COMMIT_SHA must be the full 40-character SHA of the commit being built.");
 }
