@@ -444,6 +444,63 @@ ownServerTest("after Load latest, a death detail someone else changed shows whil
   await b.context().close();
 });
 
+// The next save commits on the server, but its answer never reaches the browser, which gives up.
+async function saveButLoseTheAnswer(page: Page) {
+  let committed!: () => void;
+  const done = new Promise<void>((resolve) => (committed = resolve));
+  await page.route(
+    "**/api/save",
+    async (route) => {
+      await route.fetch();
+      committed();
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Save" }).click();
+  await done;
+  await page.clock.fastForward(25_000);
+  await expect(alertRegion(page)).toHaveText("Could not save. Check your connection and press Save again.");
+}
+
+async function saveAgainAfterLoadLatest(page: Page) {
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(alertRegion(page)).toContainText("Not saved yet. The tree changed since you opened it.");
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+}
+
+ownServerTest.describe("an add that saved but timed out in the browser", () => {
+  ownServerTest("Load latest and Save again adds the person once", async ({ page, context, app }) => {
+    await page.clock.install();
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await page.getByLabel("Given name").fill("Ivy");
+    await page.getByLabel("Family name").fill("Nakamura");
+    await saveButLoseTheAnswer(page);
+    await saveAgainAfterLoadLatest(page);
+    expect(savedTree(app.fake.files).people.filter((p) => p.givenName === "Ivy")).toHaveLength(1);
+  });
+
+  ownServerTest("Load latest and Save again adds the relative and the link once", async ({ page, context, app }) => {
+    await page.clock.install();
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await openPerson(page, "Dora Example");
+    await page.getByRole("button", { name: "Add partner" }).click();
+    await page.getByRole("button", { name: "A new person" }).click();
+    await page.getByLabel("Given name").fill("Omar");
+    await page.getByLabel("Family name").fill("Haddad");
+    await saveButLoseTheAnswer(page);
+    await saveAgainAfterLoadLatest(page);
+    const saved = savedTree(app.fake.files);
+    const omars = saved.people.filter((p) => p.givenName === "Omar");
+    expect(omars).toHaveLength(1);
+    expect(saved.partners.filter((l) => JSON.stringify(l) === JSON.stringify({ a: "p_dora", b: omars[0].id }))).toHaveLength(1);
+  });
+});
+
 // Holds every save until the test calls the returned function.
 async function holdSaves(page: Page) {
   let release!: () => void;

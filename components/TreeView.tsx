@@ -145,6 +145,8 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
   const closingRef = useRef(false);
   const historyEntryRef = useRef(false);
   const returnFocusRef = useRef<string | null>(null);
+  // One ID per add form, so a retry after a save that committed but timed out edits that person, not a copy.
+  const newIdRef = useRef<string | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
 
   const visible = useMemo(() => visibleSet(tree, focusId, collapsed), [tree, focusId, collapsed]);
@@ -189,6 +191,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     }
     if (next.view === "details") returnFocusRef.current = next.personId;
     if (next.view === "new") returnFocusRef.current = null;
+    newIdRef.current = null;
     setStatus("");
     setSheet(next);
     setSheetCount((count) => count + 1);
@@ -359,9 +362,12 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
   );
 
   function saveNew(fields: NewPerson, link?: { to: Person; relation: Relation }) {
-    const id = newPersonId(tree);
-    let next = addPerson(tree, { id, ...fields });
-    if (link) next = addLink(next, link.to.id, link.relation, id);
+    const id = (newIdRef.current ??= newPersonId(tree));
+    let next = findPerson(tree, id) ? updatePerson(tree, { id, ...fields }) : addPerson(tree, { id, ...fields });
+    if (link) {
+      const related = { parent: parentIds, partner: partnerIds, child: childIds }[link.relation];
+      if (!related(next, link.to.id).includes(id)) next = addLink(next, link.to.id, link.relation, id);
+    }
     commit(next, () => {
       const shownId = link ? link.to.id : id;
       returnFocusRef.current = shownId;
