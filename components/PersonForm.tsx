@@ -155,6 +155,9 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
   }
 
   const describe = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
+  // The death fields are hidden while Living is picked, so their notes show under the choice.
+  const deathDateNote = values.living && notes.deathDate;
+  const deathPlaceNote = values.living && notes.deathPlace;
   const typedName = `${values.givenName} ${values.familyName}`.trim() || "The new person";
 
   return (
@@ -210,7 +213,14 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
       />
       {notes.birthPlace && <p id="birth-place-note" className="field-note">{notes.birthPlace}</p>}
 
-      <fieldset className="living" aria-describedby={describe(notes.living && "living-note")}>
+      <fieldset
+        className="living"
+        aria-describedby={describe(
+          notes.living && "living-note",
+          deathDateNote && "living-death-date-note",
+          deathPlaceNote && "living-death-place-note",
+        )}
+      >
         <legend>Living or deceased</legend>
         <label>
           <input type="radio" name="living" checked={values.living} onChange={() => set("living")(true)} />
@@ -221,6 +231,8 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
           Deceased
         </label>
         {notes.living && <p id="living-note" className="field-note">{notes.living}</p>}
+        {deathDateNote && <p id="living-death-date-note" className="field-note">{`Death date: ${deathDateNote}`}</p>}
+        {deathPlaceNote && <p id="living-death-place-note" className="field-note">{`Death place: ${deathPlaceNote}`}</p>}
       </fieldset>
 
       {!values.living && (

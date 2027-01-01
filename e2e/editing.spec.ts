@@ -324,6 +324,30 @@ ownServerTest("Load latest leaves focus when someone else deleted the focused pe
   await other.close();
 });
 
+ownServerTest("after Load latest, a death detail someone else changed shows while Living is picked", async ({ page, context, browser, app }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  const other = await browser.newContext({ baseURL: app.url });
+  await signInAs(other, "cleo@example.com");
+  const b = await other.newPage();
+  await b.goto("/");
+  await openPerson(page, "Ada Example");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await openPerson(b, "Ada Example");
+  await b.getByRole("button", { name: "Edit" }).click();
+  await b.getByLabel("Death place").fill("Whitby");
+  await b.getByRole("button", { name: "Save" }).click();
+  await expect(statusRegion(b)).toHaveText("Saved. Others will see it in a few minutes.");
+
+  await page.getByLabel("Living", { exact: true }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Load latest" }).click();
+  await expect(page.getByRole("group", { name: "Living or deceased" })).toHaveAccessibleDescription(
+    "Death place: Someone else changed this to: Whitby.",
+  );
+  await other.close();
+});
+
 test.describe("save errors", () => {
   test("a 401 keeps the form open with the typing", async ({ page, context }) => {
     await signInAs(context, "ben@example.com");
