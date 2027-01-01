@@ -141,8 +141,10 @@ ownServerTest("delete a person through the panel (criterion 18)", async ({ page,
   await page.getByRole("button", { name: "Delete" }).click();
   const dialog = page.getByRole("dialog", { name: "Delete Gus Example? This also removes 2 links. This cannot be undone in the app." });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Delete" })).toBeFocused();
   expect(app.fake.commits).toEqual([]);
 
   await page.getByRole("button", { name: "Delete" }).click();
