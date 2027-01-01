@@ -27,4 +27,4 @@ The browser tests need Playwright's browsers once: `npx playwright install chrom
 
 ## Setup and releases
 
-See [the design doc](docs/design/family-tree-v1.md): "Owner setup, once" and "Releasing code". Pushing code to `main` does not put it live by itself.
+See [the design doc](docs/design/family-tree-v1.md): "Owner setup, once" and "Releasing code". Vercel's Git connection deploys every push to `main`, code and data, so only merge what you have reviewed.
