@@ -1,5 +1,11 @@
 # Decisions
 
+## 2027-01-01 · Deploy with Vercel's Git connection (family-tree-v1)
+Decision: Vercel's Git integration deploys every push to `main`. `next.config.ts` falls back to `VERCEL_GIT_COMMIT_SHA`, and the GitHub Actions deploy workflow runs only by hand.
+Why: The owner set up Vercel auto-deploy and prefers it to the workflow and manual `CODE_SHA` releases.
+Rejected: Keep the workflow with owner-approved `CODE_SHA`, which stops code pushed with a stolen app token from going live, and does not depend on relatives having Vercel access for their saves to redeploy.
+Link: docs/design/family-tree-v1.md (Summary, Risks)
+
 ## 2027-01-01 · Fix QA try 2 findings before release (family-tree-v1)
 Decision: Fix F14 (lines overlap when a couple spans two generations) and F16 (browser save request has no time limit) before the docs and ship steps, even though QA try 2 passed.
 Why: A wrong parent on screen matters in a family tree, and a stalled save could lock the panel.

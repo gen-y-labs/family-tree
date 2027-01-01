@@ -7,6 +7,8 @@ A private web app where about 50 relatives view and edit one family tree. The tr
 
 **One finding changes the setup.** Vercel's built-in Git connection will not work here. [Vercel's docs](https://vercel.com/docs/git#deploying-private-git-repositories) say a commit in a private repo deploys only if its author has access to the Vercel project, and our commits are authored by relatives. On the free Hobby plan, Vercel also cannot deploy from a private repo owned by a GitHub organization, which this one is. So a small GitHub Actions workflow deploys each commit instead.
 
+**Deploys changed after release (2027-01-01).** The owner connected the repo to Vercel's Git integration, so every push to `main` now deploys, code included, and the workflow below runs only by hand. `next.config.ts` takes the SHA from Vercel's `VERCEL_GIT_COMMIT_SHA` when `COMMIT_SHA` is not set. This gives up the `CODE_SHA` protection described below; see Risks. The sections below describe the workflow as it still stands for a manual deploy.
+
 **Only the owner puts code live.** Each deploy takes the two data files from the newest commit, and the code from a commit the owner has approved. The app's GitHub token can still push code to `main`, and its commits look like the owner's. So before each release the owner reads every code change since the last release. Code pushed with a stolen token goes live only if the owner misses it in that diff.
 
 ## How it works
@@ -81,7 +83,7 @@ On success the reply holds the new `baseSha`, taken from GitHub's reply. The bro
 **Cycles.** `validateTree()` walks the parent links and refuses any loop, including a person as their own parent. The browser runs the same function first for a quick message.
 
 ### Redeploy: `.github/workflows/deploy.yml`
-- Runs on every push to `main`, and by hand (`workflow_dispatch`) when the owner releases code.
+- Runs by hand (`workflow_dispatch`) only. Vercel's Git connection deploys each push to `main`.
 - **Code and data come from different commits.** The code comes from the commit named in the repo variable `CODE_SHA`. Only `data/tree.json` and `data/invites.json` come from the commit that started the run.
 - **Why.** `GITHUB_TOKEN` can write any file on `main`. If each push deployed its own code, whoever stole the token could ship code that reads `NEXTAUTH_SECRET` and forge a session for any email. The token gets only the Contents permission, so it cannot change repo variables or workflow files. Only the owner can choose which code runs, and the owner's diff check in "Releasing code" is what keeps token-pushed code out. Two other options were weaker. Making the app commit to a separate `data` branch depends on protecting `main` from the token, and protected branches on a private organization repo need a paid GitHub plan. Refusing to deploy a token push that changes code still leaves that code on `main`, where the owner's next push would deploy it.
 - **Steps.** First, fail unless `CODE_SHA` is exactly 40 lowercase hex characters (`^[0-9a-f]{40}$`). Checkout would look up a shorter value as a branch or tag name, and the token can create both. Check out `CODE_SHA`. Fetch the run's commit with `git fetch --depth=1 origin "$RUN_SHA"`, because checkout fetches only `CODE_SHA`. Fail unless `git ls-tree "$RUN_SHA" -- data/tree.json data/invites.json` shows exactly two entries, both mode `100644` and type `blob`. Without this, a token commit could put a symlink at either path, and the server would read whatever file it points to. Copy the two data files from it with `git checkout "$RUN_SHA" -- data/tree.json data/invites.json`. Remove the `.git` folder. Run a pinned Vercel CLI: `vercel deploy --prod --build-env COMMIT_SHA="$RUN_SHA"`.
@@ -277,6 +279,8 @@ Unit tests (U) use Vitest. Browser tests (B) use Playwright on a production buil
 - Sign-in email domain: the owner will buy a domain when connecting the site to Vercel, and verify it in Resend then. Email-link sign-in cannot be tested with real email until that is done; Google sign-in and the fake Resend in tests do not need it.
 
 **Risks**
+- **Vercel Git deploys ship any code on `main`.** The app's GitHub token can write any file on `main`. With Vercel's Git connection, code pushed with a stolen token goes live with every production secret, with no owner check. Keep the token's expiry short and replace it at any sign of misuse.
+- **Relatives' saves may not redeploy.** Vercel's docs say a commit to a private repo deploys only if its author has access to the Vercel project, and save commits are authored by relatives. Check this on the live site; if saves do not redeploy, others see changes only after the owner's next push.
 - **Redeploy time.** The spec says about a minute. The workflow adds start-up time, and the total is not measured yet.
 - **Deploy limit.** Hobby allows 100 deploys a day. Past that, saves still commit, but other relatives do not see them, and a removed relative can still view the tree until the next deploy.
 - **GitHub Actions minutes.** On GitHub Free, an organization's private repos get 2,000 Actions minutes a month. Each deploy run waits for the Vercel build, about 2 billed minutes. A normal month of a few saves a day uses under 200 minutes. A busy first week of data entry can reach 100 runs a day, or 200 minutes a day, because deploys are shared only while one is running. When the minutes run out, deploys stop with no warning in the app: saves commit, no one sees them, and removed relatives keep access. The owner should check the organization's plan and watch usage in the organization's Settings, under Billing.
@@ -328,6 +332,7 @@ Unit tests (U) use Vitest. Browser tests (B) use Playwright on a production buil
 | 2026-12-31 | A date is one field in `mergeLatest()`; a cleared field gets its own note; both-changed notes are announced to screen readers | A merge could save a date no one entered, and some notes were empty or silent |
 | 2026-12-31 | The admin merge matches on the emails the form opened with; a new relative is not matched | A stale add lost the typing, and a changed email was reported as a removal |
 | 2026-12-31 | Tests build once and give each test that needs its own data its own server; a test redeploy only restarts that server | A rebuild of the shared server broke tests running in parallel |
+| 2027-01-01 | Vercel's Git connection deploys each push; `COMMIT_SHA` falls back to `VERCEL_GIT_COMMIT_SHA`; the workflow is manual only | Owner chose Vercel auto-deploy; gives up the `CODE_SHA` check |
 | 2026-12-31 | "Sign in" on `/signin/link` is enabled again after a failed check | The message said "Try again" next to a button that could not be pressed |
 | 2027-01-01 | Single use is `claimLinkOnce()`, not `useLinkOnce()` | The React hooks lint rule treats a `use*` function as a hook |
 | 2027-01-01 | A member's `/admin?_rsc=1` may answer 200 with a 404 payload | Next.js sends RSC payloads with status 200; no invite data is in it |
