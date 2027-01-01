@@ -1,0 +1,2 @@
+data/*.json -text
+e2e/fixtures/*.json -text
