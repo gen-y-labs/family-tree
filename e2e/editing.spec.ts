@@ -599,6 +599,24 @@ test.describe("save errors", () => {
     await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
+  test("a save with no answer stops waiting, keeps the typing, and frees the panel", async ({ page, context }) => {
+    await page.clock.install();
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await page.route("**/api/save", () => {});
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Ripon");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(statusRegion(page)).toHaveText("Saving...");
+    await page.clock.fastForward(15_000);
+    await expect(alertRegion(page)).toHaveText("Could not save. Check your connection and press Save again.");
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+    await expect(page.locator(".sheet")).toHaveCount(0);
+  });
+
   test("closing a form with changes asks first", async ({ page, context }) => {
     await signInAs(context, "ben@example.com");
     await page.goto("/");
