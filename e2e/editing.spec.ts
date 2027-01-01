@@ -509,6 +509,43 @@ ownServerTest.describe("while a save runs, the panel stays", () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(personButton(page, "Ivy Nakamura")).toBeVisible();
   });
+
+  ownServerTest("no other person or form opens while a save runs, so the save cannot replace it", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    const releaseEdit = await holdSaves(page);
+    await openPerson(page, "Finn Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Harrogate");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(statusRegion(page)).toHaveText("Saving...");
+    await personButton(page, "Dora Example").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 2, name: "Edit Finn Example" })).toBeVisible();
+    releaseEdit();
+    await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+
+    const releaseLink = await holdSaves(page);
+    await openPerson(page, "Eve Quarrington");
+    await page.getByRole("button", { name: "Add child" }).click();
+    await page.getByRole("button", { name: "Someone already in the tree" }).click();
+    await page.getByLabel("Find them by name").fill("hana");
+    await page.locator(".sheet").getByRole("button", { name: "Hana Whitlock, born 1985" }).click();
+    await page.locator(".sheet").getByRole("button", { name: "Save" }).click();
+    await expect(statusRegion(page)).toHaveText("Saving...");
+    await personButton(page, "Dora Example").click();
+    await expect(page.getByRole("heading", { level: 2, name: "Add child for Eve Quarrington" })).toBeVisible();
+    releaseLink();
+    await expect(page.getByRole("heading", { level: 2, name: "Eve Quarrington", exact: true })).toBeVisible();
+
+    await openPerson(page, "Dora Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Hull");
+    await expect(page.getByRole("heading", { level: 2, name: "Edit Dora Example" })).toBeVisible();
+    await expect(page.getByLabel("Birth place")).toHaveValue("Hull");
+  });
 });
 
 test.describe("save errors", () => {

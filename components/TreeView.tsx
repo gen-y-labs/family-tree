@@ -182,6 +182,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
   const selectedId = sheet?.view === "details" ? sheet.personId : null;
 
   const showSheet = useCallback((next: Sheet) => {
+    if (savingRef.current) return;
     if (!historyEntryRef.current) {
       window.history.pushState({ familySheet: true }, "");
       historyEntryRef.current = true;
