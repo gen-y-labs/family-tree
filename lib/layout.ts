@@ -44,6 +44,23 @@ function setBends(lines: Omit<Line, "bendY">[]): Line[] {
   });
 }
 
+// A child's line that would run down the same x as another parent set's drop moves aside, toward its own
+// parents, so the two never read as one line from the wrong parent into the child.
+function moveOffDrops(lines: Omit<Line, "bendY">[]): Omit<Line, "bendY">[] {
+  const setOf = (line: Omit<Line, "bendY">) => [...line.parentIds].sort().join(",");
+  return lines.map((line) => {
+    const onDrop = lines.some(
+      (other) =>
+        other.to.y === line.to.y &&
+        other.from.x === line.to.x &&
+        other.childId !== line.childId &&
+        setOf(other) !== setOf(line),
+    );
+    if (!onDrop) return line;
+    return { ...line, to: { ...line.to, x: line.to.x + Math.sign(line.from.x - line.to.x) * CARD_GAP } };
+  });
+}
+
 function partnerGroups(ids: string[], partners: Tree["partners"]): string[][] {
   const root = new Map(ids.map((id) => [id, id]));
   const find = (id: string): string => {
@@ -149,5 +166,5 @@ export function layoutTree(tree: Tree, visible?: Set<string>): Layout {
   const topRow = boxes.filter((b) => b.y === topY);
   const left = Math.min(...topRow.map((b) => b.x));
   const right = Math.max(...topRow.map((b) => b.x + b.width));
-  return { boxes, cards, lines: setBends(lines), top: boxes.length ? { x: (left + right) / 2, y: topY } : { x: 0, y: 0 } };
+  return { boxes, cards, lines: setBends(moveOffDrops(lines)), top: boxes.length ? { x: (left + right) / 2, y: topY } : { x: 0, y: 0 } };
 }
