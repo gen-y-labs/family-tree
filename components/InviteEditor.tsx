@@ -39,10 +39,12 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const savingRef = useRef(false);
+  const returnFocusRef = useRef<string | null>(null);
   const formKey = editing ? (editing.openedEmails?.join(",") ?? "new") : "";
 
   useEffect(() => {
     if (formKey) document.getElementById("relative-form-heading")?.focus();
+    else if (returnFocusRef.current) document.getElementById(returnFocusRef.current)?.focus();
   }, [formKey]);
 
   async function commit(next: Invites, afterSave: () => void) {
@@ -110,8 +112,8 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
   }
 
   function closeForm(row: number) {
+    returnFocusRef.current = row >= 0 ? `edit-relative-${row}` : "add-relative";
     setEditing(null);
-    requestAnimationFrame(() => document.getElementById(row >= 0 ? `edit-relative-${row}` : "add-relative")?.focus());
   }
 
   function startEdit(relative: Relative) {
