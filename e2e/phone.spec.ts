@@ -191,12 +191,28 @@ test.describe("phone @phone", () => {
   });
 
   test("controls are at least 44 by 44 px at the opening zoom", async ({ page }) => {
-    const targets = page.locator(".card button, .toolbar button, .zoom-group button");
-    for (const target of await targets.all()) {
-      if (!(await target.isVisible())) continue;
-      const size = (await target.boundingBox())!;
-      expect(Math.min(size.width, size.height), await target.getAttribute("aria-label") ?? (await target.textContent()) ?? "").toBeGreaterThanOrEqual(44);
-    }
+    const expectTappable = async (selector: string) => {
+      let checked = 0;
+      for (const target of await page.locator(selector).all()) {
+        if (!(await target.isVisible())) continue;
+        const size = (await target.boundingBox())!;
+        expect(Math.min(size.width, size.height), await target.getAttribute("aria-label") ?? (await target.textContent()) ?? "").toBeGreaterThanOrEqual(44);
+        checked++;
+      }
+      expect(checked, selector).toBeGreaterThan(0);
+    };
+    await expectTappable(".card button, .toolbar button, .zoom-group button");
+
+    const search = page.getByRole("searchbox", { name: "Search" });
+    await search.fill("example");
+    await expectTappable(".search-results button");
+    await search.fill("");
+
+    await personButton(page, "Dora Example").click();
+    await expectTappable(".sheet-top button");
+    await expectTappable(".relatives button");
+    await page.getByRole("button", { name: "Focus" }).click();
+    await expectTappable(".focus-bar button");
   });
 });
 
@@ -240,12 +256,14 @@ ownServerTest.describe("300 people (criterion 24) @phone", () => {
       requestAnimationFrame(tick);
     });
     const canvas = (await page.locator(".canvas").boundingBox())!;
+    const before = await viewport(page);
     await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height - 40);
     await page.mouse.down();
     for (let i = 0; i < 60; i++) {
       await page.mouse.move(canvas.x + canvas.width / 2 - i * 12, canvas.y + canvas.height - 40 - (i % 20) * 6);
     }
     await page.mouse.up();
+    expect((await viewport(page)).x).toBeLessThan(before.x - 200);
     const frames = (await page.evaluate(() => (window as unknown as { frames_: number[] }).frames_)).slice(1);
     const sorted = [...frames].sort((a, b) => a - b);
     const p95 = sorted[Math.floor(sorted.length * 0.95)];
