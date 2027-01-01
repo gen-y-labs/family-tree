@@ -140,6 +140,21 @@ test.describe("phone @phone", () => {
     await expect(personButton(page, "Ben Example")).toBeVisible();
   });
 
+  test("the menu closes on Escape and on a tap outside it", async ({ page }) => {
+    const menu = page.getByRole("button", { name: "Menu" });
+    await menu.click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
+    await expect(menu).toBeFocused();
+
+    await menu.click();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+    const canvas = (await page.locator(".canvas").boundingBox())!;
+    await page.mouse.click(canvas.x + 10, canvas.y + canvas.height - 10);
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeHidden();
+  });
+
   test("controls are at least 44 by 44 px at the opening zoom", async ({ page }) => {
     const targets = page.locator(".card button, .toolbar button, .zoom-group button");
     for (const target of await targets.all()) {
