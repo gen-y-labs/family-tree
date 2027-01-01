@@ -407,6 +407,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
           setFocusId(person.id);
           setCollapsed(new Set());
           centreOn(person.id, layoutTree(tree, visibleSet(tree, person.id, new Set())));
+          closeSheet();
         }}
         onAdd={(relation) => setSheet({ view: "add", person, relation })}
         onDelete={() => confirmDelete(person)}
