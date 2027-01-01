@@ -41,6 +41,8 @@ ownServerTest("a link signs in once, and cannot be used again (criterion 4)", as
   await second.press();
   await expect(second.page.getByRole("main").getByRole("alert")).toHaveText("This link no longer works. Ask for a new one.");
   await expect(second.page).toHaveURL(/\/signin\/link/);
+  const back = (await second.page.getByRole("link", { name: "Back to sign-in" }).boundingBox())!;
+  expect(back.height).toBeGreaterThanOrEqual(44);
   await second.context.close();
 });
 

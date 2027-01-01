@@ -175,6 +175,12 @@ fieldset {
   color: var(--muted);
 }
 
+.signin a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
 /* Tree screen */
 
 .tree-screen {
@@ -315,6 +321,10 @@ fieldset {
 
 .card.selected {
   border: 3px solid var(--primary);
+}
+
+.card button:focus-visible {
+  outline-offset: -3px;
 }
 
 .card .person {
