@@ -546,6 +546,27 @@ ownServerTest.describe("while a save runs, the panel stays", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Edit Dora Example" })).toBeVisible();
     await expect(page.getByLabel("Birth place")).toHaveValue("Hull");
   });
+
+  ownServerTest("pressing a relative's name does not move the tree or take the return focus", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await openPerson(page, "Ben Example");
+    const viewport = page.locator(".react-flow__viewport");
+    const before = await viewport.evaluate((el) => (el as HTMLElement).style.transform);
+    const release = await holdSaves(page);
+    await page.getByRole("button", { name: "Remove the link: Ben Example is the parent of Gus Example" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await expect(statusRegion(page)).toHaveText("Saving...");
+
+    await page.locator(".sheet").getByRole("button", { name: "Ada Example", exact: true }).click();
+    expect(await viewport.evaluate((el) => (el as HTMLElement).style.transform)).toBe(before);
+
+    release();
+    await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+    await expect(page.getByRole("heading", { level: 2, name: "Ben Example" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(personButton(page, "Ben Example")).toBeFocused();
+  });
 });
 
 test.describe("save errors", () => {

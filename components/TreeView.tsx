@@ -459,6 +459,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
         person={person}
         saving={saving}
         onSelect={(id) => {
+          if (savingRef.current) return;
           openSheet({ view: "details", personId: id });
           pick(findPerson(tree, id)!);
         }}
