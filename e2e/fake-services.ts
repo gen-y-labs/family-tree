@@ -56,6 +56,13 @@ export async function startFakeServices(files: Record<string, Buffer>, port = 0)
     const method = request.method ?? "GET";
     state.requests.push({ method, path: url.pathname });
 
+    if (!request.headers.authorization?.startsWith("Bearer ")) return send(response, 401, { message: "Bad credentials" });
+    const failure = state.failures.findIndex((f) => f.method === method);
+    if (failure >= 0) {
+      const [{ status }] = state.failures.splice(failure, 1);
+      return send(response, status, { message: "Fake failure" });
+    }
+
     if (method === "POST" && url.pathname === "/emails") {
       const body = await readBody(request);
       state.emails.push({
@@ -65,13 +72,6 @@ export async function startFakeServices(files: Record<string, Buffer>, port = 0)
         text: String(body.text),
       });
       return send(response, 200, { id: randomBytes(8).toString("hex") });
-    }
-
-    if (!request.headers.authorization?.startsWith("Bearer ")) return send(response, 401, { message: "Bad credentials" });
-    const failure = state.failures.findIndex((f) => f.method === method);
-    if (failure >= 0) {
-      const [{ status }] = state.failures.splice(failure, 1);
-      return send(response, status, { message: "Fake failure" });
     }
 
     const contents = /^\/repos\/[^/]+\/[^/]+\/contents\/(.+)$/.exec(url.pathname);

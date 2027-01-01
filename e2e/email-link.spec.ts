@@ -97,6 +97,15 @@ ownServerTest("the form gives the same answer for listed and unlisted emails (cr
   expect(app.fake.emails.map((e) => e.to)).toEqual([["ben@example.com"]]);
 });
 
+ownServerTest("a refused email still gets the usual answer (Resend fails)", async ({ app }) => {
+  app.fake.failNext("POST", 500);
+  const answer = await requestLink(app.url, "ben@example.com");
+  expect(answer.status).toBe(200);
+  expect(JSON.parse(answer.body).message).toBe("If that email is invited, a link is on its way.");
+  await expect.poll(() => app.fake.requests.some((r) => r.method === "POST" && r.path === "/emails")).toBe(true);
+  expect(app.fake.emails).toEqual([]);
+});
+
 test("a firewall 429 shows the wait message", async ({ page }) => {
   await page.route("**/api/signin-link", (route) => route.fulfill({ status: 429, body: "" }));
   await page.goto("/signin");
