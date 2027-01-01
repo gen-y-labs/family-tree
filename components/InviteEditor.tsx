@@ -260,7 +260,11 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
           <h2 id="relative-form-heading" tabIndex={-1}>
             {editing.openedEmails ? `Edit ${editing.opened.name}` : "Add relative"}
           </h2>
-          {editing.gone && <p className="form-gone">{editing.gone}</p>}
+          {editing.gone && (
+            <p className="form-gone" role="alert">
+              {editing.gone}
+            </p>
+          )}
 
           <label htmlFor="relative-name">Name</label>
           <input

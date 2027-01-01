@@ -165,7 +165,9 @@ ownServerTest("after Load latest, a relative removed by someone else is reported
   await page.getByLabel("Role").selectOption({ label: "Admin" });
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("button", { name: "Load latest" }).click();
-  await expect(page.getByText("Cleo Example was changed or removed by someone else. Your changes were not saved. Check the list before adding them again.")).toBeVisible();
+  await expect(page.locator(".relative-form").getByRole("alert")).toHaveText(
+    "Cleo Example was changed or removed by someone else. Your changes were not saved. Check the list before adding them again.",
+  );
   await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
   expect(savedInvites(app.fake.files).relatives.map((r) => r.name)).toEqual(["Ada Example", "Ben Example"]);
   await b.context().close();

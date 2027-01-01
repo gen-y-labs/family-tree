@@ -166,7 +166,11 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
         {heading}
       </h2>
       {sentence && <p className="sentence">{sentence(typedName)}</p>}
-      {gone && <p className="form-gone">{gone}</p>}
+      {gone && (
+        <p className="form-gone" role="alert">
+          {gone}
+        </p>
+      )}
 
       <label htmlFor="given-name">Given name</label>
       <input
