@@ -313,14 +313,21 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     returnFocusRef.current = person.id;
   }
 
-  const toggle = useCallback((id: string) => {
-    setCollapsed((current) => {
-      const next = new Set(current);
+  // The layout moves when a branch opens or closes, so the view shifts to keep the pressed card in place.
+  const toggle = useCallback(
+    (id: string) => {
+      const next = new Set(collapsed);
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return next;
-    });
-  }, []);
+      const before = layout.cards.get(id);
+      const after = layoutTree(tree, visibleSet(tree, focusId, next)).cards.get(id);
+      setCollapsed(next);
+      if (!before || !after) return;
+      const { x, y, zoom } = flow.getViewport();
+      flow.setViewport({ x: x - (after.x - before.x) * zoom, y: y - (after.y - before.y) * zoom, zoom });
+    },
+    [collapsed, layout, tree, focusId, flow],
+  );
 
   function saveNew(fields: NewPerson, link?: { to: Person; relation: Relation }) {
     const id = newPersonId(tree);

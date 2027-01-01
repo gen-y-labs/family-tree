@@ -93,10 +93,14 @@ test.describe("phone @phone", () => {
   });
 
   test("focus shows ancestors and descendants; branches collapse and expand (criterion 27)", async ({ page }) => {
+    const ben = async () => (await personButton(page, "Ben Example").boundingBox())!;
+    const opened = await ben();
     await page.getByRole("button", { name: "Hide Ben Example's descendants" }).click();
     await expect(personButton(page, "Finn Example")).toHaveCount(0);
     await expect(personButton(page, "Gus Example")).toHaveCount(0);
+    await expect.poll(async () => Math.hypot((await ben()).x - opened.x, (await ben()).y - opened.y)).toBeLessThan(1);
     await page.getByRole("button", { name: "Show Ben Example's descendants" }).click();
+    await expect.poll(async () => Math.hypot((await ben()).x - opened.x, (await ben()).y - opened.y)).toBeLessThan(1);
     // Only on-screen cards are drawn, and Finn is off screen on a narrow phone.
     await expect(personButton(page, "Gus Example")).toBeVisible();
 
