@@ -508,6 +508,28 @@ test.describe("save errors", () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.locator(".sheet")).toHaveCount(0);
   });
+
+  test("Add person over another form starts empty, and Discard clears the typing", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    const addPerson = page.locator(".toolbar").getByRole("button", { name: "Add person" });
+    const dialog = page.getByRole("dialog", { name: "Discard your changes?" });
+
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await expect(page.getByLabel("Given name")).toHaveValue("Ben");
+    await addPerson.click();
+    await expect(page.getByRole("heading", { level: 2, name: "Add person" })).toBeVisible();
+    await expect(page.getByLabel("Given name")).toHaveValue("");
+
+    await page.getByLabel("Given name").fill("Zed");
+    await addPerson.click();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(page.getByLabel("Given name")).toHaveValue("");
+    await page.getByLabel("Given name").fill("Yan");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeVisible();
+  });
 });
 
 test("each Add relative step takes focus, and Escape still closes the form", async ({ page, context }) => {

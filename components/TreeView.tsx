@@ -129,6 +129,8 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
   const [tree, setTree] = useState(initialTree);
   const [baseSha, setBaseSha] = useState(initialBaseSha);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  // Keys the sheet body, so a form opened over a form starts fresh even when both are "Add person".
+  const [sheetCount, setSheetCount] = useState(0);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [status, setStatus] = useState("");
@@ -187,6 +189,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     if (next.view === "new") returnFocusRef.current = null;
     setStatus("");
     setSheet(next);
+    setSheetCount((count) => count + 1);
   }, []);
 
   // Opening a sheet adds a history entry, so Back closes it instead of leaving the app.
@@ -569,7 +572,9 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
             </button>
           </div>
           {messages}
-          <div className="sheet-body">{sheetContent()}</div>
+          <div className="sheet-body" key={sheetCount}>
+            {sheetContent()}
+          </div>
         </section>
       )}
       {confirm && (
