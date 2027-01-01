@@ -7,8 +7,8 @@ export type SaveOutcome<T> =
   | { kind: "stale"; data: T; baseSha: string }
   | { kind: "error"; message: string };
 
-// Longer than the server's 10 s limit on one GitHub call, so a slow GitHub gets its own answer first.
-const SAVE_TIME_LIMIT_MS = 15_000;
+// A save that commits makes two GitHub calls in a row, each allowed 10 s, so wait longer than both.
+const SAVE_TIME_LIMIT_MS = 25_000;
 
 export async function sendSave<T>(file: "tree" | "invites", baseSha: string, data: T): Promise<SaveOutcome<T>> {
   const controller = new AbortController();

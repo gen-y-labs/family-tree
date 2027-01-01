@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { getServerSession } from "next-auth";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PUT } from "@/app/api/save/route";
 import { gitBlobSha } from "@/lib/data";
+import { GITHUB_TIME_LIMIT_MS } from "@/lib/github";
+import { sendSave } from "@/lib/save";
 import type { Tree } from "@/lib/schema";
 import { useFakeGitHub } from "./fake";
 
@@ -111,5 +113,26 @@ describe("PUT /api/save", () => {
   it("answers 401 without a session", async () => {
     signedInAs(null);
     expect((await save({ file: "tree", baseSha: treeSha, data: tree })).status).toBe(401);
+  });
+});
+
+describe("sendSave", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("waits for a save whose two GitHub calls each take the server's full time limit", async () => {
+    vi.useFakeTimers();
+    const serverWorstCase = 2 * GITHUB_TIME_LIMIT_MS;
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) =>
+      new Promise((resolve, reject) => {
+        init.signal!.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        setTimeout(() => resolve(Response.json({ baseSha: "b".repeat(40) })), serverWorstCase);
+      }),
+    );
+    const outcome = sendSave("tree", "a".repeat(40), tree);
+    await vi.advanceTimersByTimeAsync(serverWorstCase);
+    expect(await outcome).toEqual({ kind: "saved", baseSha: "b".repeat(40) });
   });
 });

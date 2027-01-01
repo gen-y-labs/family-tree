@@ -609,7 +609,7 @@ test.describe("save errors", () => {
     await page.getByLabel("Birth place").fill("Ripon");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(statusRegion(page)).toHaveText("Saving...");
-    await page.clock.fastForward(15_000);
+    await page.clock.fastForward(25_000);
     await expect(alertRegion(page)).toHaveText("Could not save. Check your connection and press Save again.");
     await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
     await page.getByRole("button", { name: "Close" }).click();

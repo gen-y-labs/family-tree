@@ -2,6 +2,7 @@ import "server-only";
 
 const REPO = "gen-y-labs/family-tree";
 const BRANCH = "main";
+export const GITHUB_TIME_LIMIT_MS = 10_000;
 
 function callGitHub(route: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
   const base = process.env.GITHUB_API_URL ?? "https://api.github.com";
@@ -15,7 +16,7 @@ function callGitHub(route: string, init: { method?: string; body?: unknown } = {
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(GITHUB_TIME_LIMIT_MS),
   });
 }
 
