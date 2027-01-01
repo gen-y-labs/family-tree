@@ -1,12 +1,10 @@
 name: Deploy
 
+# Manual only: Vercel's Git connection deploys each push to main (docs/decisions.md, 2027-01-01).
 # Code comes from the owner-approved commit in the CODE_SHA variable. Only the two data files come
-# from the commit that started the run, so a push with the app's GitHub token cannot ship code.
-# See "Redeploy" and "Releasing code" in docs/design/family-tree-v1.md.
+# from the commit that started the run. See "Redeploy" in docs/design/family-tree-v1.md.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
