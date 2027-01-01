@@ -150,6 +150,31 @@ test.describe("phone @phone", () => {
     await expect(personButton(page, "Ben Example")).toBeVisible();
   });
 
+  test("Back from a form with changes asks first and keeps the typing", async ({ page }) => {
+    await personButton(page, "Ben Example").click();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Ripon");
+    await page.goBack();
+    const dialog = page.getByRole("dialog", { name: "Discard your changes?" });
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("the menu has Sign out, and Invite list for admins (criterion 29)", async ({ page, context }) => {
+    await page.getByRole("button", { name: "Menu" }).click();
+    await expect(page.getByRole("link", { name: "Invite list" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/signin$/);
+
+    await signInAs(context, "ada@example.com");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("link", { name: "Invite list" }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+  });
+
   test("the menu closes on Escape and on a tap outside it", async ({ page }) => {
     const menu = page.getByRole("button", { name: "Menu" });
     await menu.click();
