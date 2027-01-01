@@ -1,0 +1,616 @@
+:root {
+  --text: #1a1a1a;
+  --muted: #4a4a4a;
+  --line: #6b6b6b;
+  --border: #8a8a8a;
+  --bg: #ffffff;
+  --panel: #f6f6f4;
+  --primary: #1f4e79;
+  --danger: #a3261f;
+  --focus: #c75d00;
+  --tap: 44px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  line-height: 1.4;
+}
+
+button,
+input,
+select,
+a {
+  font: inherit;
+  font-size: 16px;
+}
+
+button,
+.toolbar a,
+.admin-top a,
+.menu-list a {
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+button.danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+input,
+select {
+  min-height: var(--tap);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  width: 100%;
+}
+
+select {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231a1a1a' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+
+label {
+  display: block;
+  margin-top: 12px;
+}
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 16px 0 0;
+  padding: 8px 12px 12px;
+}
+
+.field-error {
+  color: var(--danger);
+  margin: 4px 0 0;
+}
+
+.field-note {
+  color: var(--primary);
+  font-weight: 600;
+  margin: 4px 0 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.actions.stacked {
+  flex-direction: column;
+}
+
+.messages p {
+  margin: 0;
+}
+
+.messages [role="alert"]:not(:empty),
+.messages [role="status"]:not(:empty),
+.messages .status:not(:empty) {
+  padding: 8px 12px;
+}
+
+.messages [role="alert"]:not(:empty) {
+  background: #fdecea;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.messages [role="status"]:not(:empty),
+.messages .status:not(:empty) {
+  background: #e8f1f8;
+}
+
+.signin {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+}
+
+.signin form {
+  margin-top: 24px;
+}
+
+.signin form button {
+  margin-top: 12px;
+}
+
+.signin .hint {
+  color: var(--muted);
+}
+
+.signin a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.tree-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  z-index: 20;
+  position: relative;
+}
+
+.toolbar .search {
+  position: relative;
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+.toolbar .search label {
+  margin-top: 0;
+}
+
+.search-results {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.toolbar .search-results {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 30;
+}
+
+.search-results button {
+  width: 100%;
+  justify-content: flex-start;
+  border: none;
+  text-align: left;
+}
+
+.search-status:empty {
+  display: none;
+}
+
+.toolbar .search-status {
+  position: absolute;
+  background: var(--bg);
+  padding: 4px 8px;
+  margin: 4px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  z-index: 30;
+}
+
+.zoom-group {
+  display: flex;
+  gap: 4px;
+}
+
+.toolbar-end {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.narrow-only {
+  display: none;
+}
+
+.menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  z-index: 30;
+  min-width: 10rem;
+}
+
+.focus-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.canvas {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.empty {
+  padding: 48px 20px;
+  text-align: center;
+}
+
+.box {
+  display: flex;
+}
+
+/* React Flow turns off pointer events on nodes that cannot be dragged or selected. */
+.card {
+  pointer-events: all;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.card.selected {
+  border: 3px solid var(--primary);
+}
+
+.card button:focus-visible {
+  outline-offset: -3px;
+}
+
+.card .person {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  border-radius: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4px 10px;
+  text-align: left;
+}
+
+.card .name,
+.card .years {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .name {
+  font-weight: 600;
+}
+
+.card .years {
+  color: var(--muted);
+}
+
+.card .collapse {
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  width: var(--tap);
+  padding: 0;
+  font-size: 20px;
+}
+
+.lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lines path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+/* Panels and forms: side panel on wide screens, full-screen sheet on phones. */
+
+.sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(28rem, 100%);
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  box-shadow: -4px 0 16px rgb(0 0 0 / 12%);
+  display: flex;
+  flex-direction: column;
+  z-index: 30;
+}
+
+.sheet-top {
+  display: flex;
+  justify-content: flex-end;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sheet-body {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+}
+
+.details dt {
+  font-weight: 600;
+}
+
+.details dd {
+  margin: 0;
+}
+
+.relatives {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.relatives li {
+  display: flex;
+  gap: 6px;
+}
+
+.relative-link {
+  flex: 1;
+  justify-content: flex-start;
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.sentence {
+  font-weight: 600;
+  background: var(--panel);
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.form-gone {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.date-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr 4.5rem;
+  gap: 8px;
+}
+
+.date-row label {
+  margin-top: 0;
+}
+
+.living label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap);
+  margin: 0;
+}
+
+.living input {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+}
+
+dialog.confirm {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  max-width: min(26rem, calc(100% - 32px));
+  padding: 20px;
+}
+
+dialog.confirm::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+/* Admin page: a table on wide screens, stacked cards on phones. */
+
+.admin {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(32px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+
+.admin > .messages {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+
+.admin-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.relatives-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+}
+
+.relatives-table th,
+.relatives-table td {
+  text-align: left;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.relative-form {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.email-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  align-items: end;
+}
+
+.email-row label {
+  grid-column: 1 / -1;
+}
+
+.relative-form fieldset > button {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .wide-only {
+    display: none;
+  }
+
+  .narrow-only {
+    display: block;
+  }
+
+  .toolbar .search {
+    flex: 1 1 auto;
+  }
+
+  .zoom-group {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    flex-direction: column;
+    background: var(--bg);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+    padding: 4px;
+    z-index: 20;
+  }
+
+  .sheet {
+    width: 100%;
+    border-left: none;
+  }
+
+  .relatives-table thead {
+    display: none;
+  }
+
+  .relatives-table,
+  .relatives-table tbody,
+  .relatives-table tr,
+  .relatives-table td {
+    display: block;
+  }
+
+  .relatives-table tr {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 8px;
+    margin-bottom: 12px;
+  }
+
+  .relatives-table td {
+    border: none;
+    padding: 4px 0;
+  }
+
+  .relatives-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+  }
+
+  .row-actions {
+    display: flex;
+  }
+}

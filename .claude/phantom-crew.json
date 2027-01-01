@@ -20,11 +20,11 @@
     "approver_login": "avula-sudheer"
   },
   "commands": {
-    "test": "",
-    "lint": "",
-    "build": "",
-    "run": "",
-    "audit": ""
+    "test": "npm test",
+    "lint": "npm run lint",
+    "build": "npm run build",
+    "run": "npm run dev",
+    "audit": "npm audit --audit-level=high"
   },
   "docs": {
     "design_dir": "docs/design"

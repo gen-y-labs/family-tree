@@ -1,0 +1,59 @@
+name: Deploy
+
+# Code comes from the owner-approved commit in the CODE_SHA variable. Only the two data files come
+# from the commit that started the run, so a push with the app's GitHub token cannot ship code.
+# See "Redeploy" and "Releasing code" in docs/design/family-tree-v1.md.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check CODE_SHA
+        env:
+          CODE_SHA: ${{ vars.CODE_SHA }}
+        run: |
+          # A shorter value would be looked up as a branch or tag name, which the token can create.
+          if ! [[ "$CODE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "The CODE_SHA repo variable must be a full 40-character lowercase commit SHA."
+            exit 1
+          fi
+
+      - name: Check out the approved code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ vars.CODE_SHA }}
+
+      - name: Take the data files from this run's commit
+        env:
+          RUN_SHA: ${{ github.sha }}
+        run: |
+          git fetch --depth=1 origin "$RUN_SHA"
+          entries="$(git ls-tree "$RUN_SHA" -- data/tree.json data/invites.json)"
+          # A symlink at either path would make the server read whatever file it points to.
+          if [ "$(printf '%s\n' "$entries" | grep -c .)" != 2 ] || [ "$(printf '%s\n' "$entries" | grep -c '^100644 blob ')" != 2 ]; then
+            echo "data/tree.json and data/invites.json must both be plain files in $RUN_SHA:"
+            printf '%s\n' "$entries"
+            exit 1
+          fi
+          git checkout "$RUN_SHA" -- data/tree.json data/invites.json
+          rm -rf .git
+
+      - name: Deploy to Vercel
+        env:
+          RUN_SHA: ${{ github.sha }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@69.12.0 deploy --prod --yes --token "$VERCEL_TOKEN" --build-env COMMIT_SHA="$RUN_SHA"
