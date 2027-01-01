@@ -90,6 +90,16 @@ test.describe("phone @phone", () => {
 
     await search.fill("Zebedee");
     await expect(page.getByText("No one found. Check the spelling.")).toBeVisible();
+
+    await search.fill("");
+    await personButton(page, "Dora Example").click();
+    await page.getByRole("button", { name: "Focus" }).click();
+    await expect(page.getByText("Showing Dora Example's family")).toBeVisible();
+    await expect(personButton(page, "Gus Example")).toHaveCount(0);
+    await search.fill("gus");
+    await page.locator(".search-results").getByRole("button", { name: "Gus Example, born 1993" }).click();
+    await expect(page.getByText("Showing Dora Example's family")).toHaveCount(0);
+    await expectCentred(page, "Gus Example");
   });
 
   test("focus shows ancestors and descendants; branches collapse and expand (criterion 27)", async ({ page }) => {

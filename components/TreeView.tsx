@@ -3,6 +3,7 @@
 import "@xyflow/react/dist/style.css";
 import { ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { lifeYears } from "@/lib/dates";
 import { CARD_GAP, CARD_HEIGHT, CARD_WIDTH, layoutTree } from "@/lib/layout";
 import { SAVED, sendSave } from "@/lib/save";
@@ -304,10 +305,17 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     if (sheet?.view === "details" && !findPerson(stale.data, sheet.personId)) closeSheet();
   }
 
+  // Measures the canvas, because React Flow learns of a resize only after the browser lays out the page.
   function centreOn(id: string, layoutNow = layout) {
     const card = layoutNow.cards.get(id);
-    if (!card) return;
-    flow.setCenter(card.x + CARD_WIDTH / 2, card.y + CARD_HEIGHT / 2, { zoom: Math.max(flow.getZoom(), OPENING_ZOOM) });
+    const canvas = canvasRef.current;
+    if (!card || !canvas) return;
+    const zoom = Math.max(flow.getZoom(), OPENING_ZOOM);
+    flow.setViewport({
+      x: canvas.clientWidth / 2 - (card.x + CARD_WIDTH / 2) * zoom,
+      y: canvas.clientHeight / 2 - (card.y + CARD_HEIGHT / 2) * zoom,
+      zoom,
+    });
   }
 
   function pick(person: Person) {
@@ -316,8 +324,11 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     if (!visible.has(person.id)) {
       if (focusId && !focusSet(tree, focusId).has(person.id)) nextFocus = null;
       nextCollapsed = new Set([...collapsed].filter((id) => !hiddenByCollapse(tree, [id]).has(person.id)));
-      setFocusId(nextFocus);
-      setCollapsed(nextCollapsed);
+      // Leaving focus removes the focus bar and makes the canvas taller, so render that before centring.
+      flushSync(() => {
+        setFocusId(nextFocus);
+        setCollapsed(nextCollapsed);
+      });
     }
     centreOn(person.id, layoutTree(tree, visibleSet(tree, nextFocus, nextCollapsed)));
     returnFocusRef.current = person.id;
