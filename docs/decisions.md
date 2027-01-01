@@ -1,5 +1,11 @@
 # Decisions
 
+## 2027-01-01 · Fix QA try 2 findings before release (family-tree-v1)
+Decision: Fix F14 (lines overlap when a couple spans two generations) and F16 (browser save request has no time limit) before the docs and ship steps, even though QA try 2 passed.
+Why: A wrong parent on screen matters in a family tree, and a stalled save could lock the panel.
+Rejected: Fix only F16 and carry F14. Accept as is and carry both.
+Link: .work/family-tree-v1/qa.md (local), QA try 2
+
 ## 2026-12-31 · Approve family-tree-v1 design with two additions
 Decision: The design is approved. "Sign out" is added to the first release (spec criterion 29), and sign-in emails come from a domain the owner buys when setting up Vercel.
 Why: Sessions last 30 days and relatives may use shared computers. Resend needs a verified domain, and the owner prefers a real domain over a send-only Gmail account.
