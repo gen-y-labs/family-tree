@@ -104,6 +104,7 @@ ownServerTest("role changes both ways apply after the redeploy (criterion 10)", 
 });
 
 ownServerTest("the last admin cannot be removed or made a member (criterion 11)", async ({ page, context, app }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
   await signInAs(context, "ada@example.com");
   await page.goto("/admin");
   await page.getByRole("button", { name: "Remove Ada Example" }).click();
@@ -115,6 +116,7 @@ ownServerTest("the last admin cannot be removed or made a member (criterion 11)"
   await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Make me a member" }).click();
   await expect(alertRegion(page)).toHaveText("The family needs at least one admin.");
+  await expect(alertRegion(page)).toBeInViewport();
   expect(app.fake.commits).toEqual([]);
 });
 

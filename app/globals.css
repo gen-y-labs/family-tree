@@ -500,6 +500,13 @@ dialog.confirm::backdrop {
     max(16px, env(safe-area-inset-left));
 }
 
+.admin > .messages {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+
 .admin-top {
   display: flex;
   align-items: center;
