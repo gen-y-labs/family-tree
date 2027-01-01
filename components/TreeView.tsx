@@ -167,7 +167,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   const selectedId = sheet?.view === "details" ? sheet.personId : null;
 
-  const openSheet = useCallback((next: Sheet) => {
+  const showSheet = useCallback((next: Sheet) => {
     if (!historyEntryRef.current) {
       window.history.pushState({ familySheet: true }, "");
       historyEntryRef.current = true;
@@ -182,20 +182,30 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     window.history.back();
   }, []);
 
-  const askToDiscard = useCallback(() => {
+  const askToDiscard = useCallback((discard: () => void) => {
     setConfirm({
       message: "Discard your changes?",
       confirmLabel: "Discard",
       cancelLabel: "Keep editing",
       onConfirm: () => {
         setConfirm(null);
-        closeSheet();
+        dirtyRef.current = false;
+        discard();
       },
     });
-  }, [closeSheet]);
+  }, []);
+
+  // On wide screens the tree stays usable while a form is open, so a card or "Add person" can replace it.
+  const openSheet = useCallback(
+    (next: Sheet) => {
+      if (dirtyRef.current) askToDiscard(() => showSheet(next));
+      else showSheet(next);
+    },
+    [askToDiscard, showSheet],
+  );
 
   const requestClose = useCallback(() => {
-    if (dirtyRef.current) askToDiscard();
+    if (dirtyRef.current) askToDiscard(closeSheet);
     else closeSheet();
   }, [askToDiscard, closeSheet]);
 
@@ -203,7 +213,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     function onPopState() {
       if (!closingRef.current && dirtyRef.current) {
         window.history.pushState({ familySheet: true }, "");
-        askToDiscard();
+        askToDiscard(closeSheet);
         return;
       }
       if (!historyEntryRef.current) return;
@@ -217,7 +227,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [askToDiscard]);
+  }, [askToDiscard, closeSheet]);
 
   const sheetKey = sheet ? `${sheet.view}:${"personId" in sheet ? sheet.personId : "person" in sheet ? sheet.person.id : ""}` : "";
   useEffect(() => {
@@ -367,7 +377,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
               setSheet({ view: "details", personId: sheet.person.id }),
             )
           }
-          onCancel={() => (dirtyRef.current ? askToDiscard() : setSheet({ view: "details", personId: sheet.person.id }))}
+          onCancel={() => (dirtyRef.current ? askToDiscard(closeSheet) : setSheet({ view: "details", personId: sheet.person.id }))}
           onDirtyChange={onDirtyChange}
         />
       );
@@ -385,7 +395,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
             commit(addLink(tree, person.id, relation, otherId), () => setSheet({ view: "details", personId: person.id }))
           }
           onAddNew={(fields) => saveNew(fields, { to: person, relation })}
-          onCancel={() => (dirtyRef.current ? askToDiscard() : setSheet({ view: "details", personId: person.id }))}
+          onCancel={() => (dirtyRef.current ? askToDiscard(closeSheet) : setSheet({ view: "details", personId: person.id }))}
           onDirtyChange={onDirtyChange}
         />
       );

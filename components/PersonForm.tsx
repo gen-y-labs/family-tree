@@ -95,7 +95,10 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
   const [gone, setGone] = useState("");
 
   const dirty = JSON.stringify(fieldsOf(values)) !== JSON.stringify(fieldsOf(opened));
-  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
 
   useImperativeHandle(ref, () => ({
     mergeLatest(latest: Tree) {

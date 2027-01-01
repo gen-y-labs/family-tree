@@ -327,4 +327,28 @@ test.describe("save errors", () => {
     await expect(page.locator(".sheet")).toHaveCount(0);
     await expect(personButton(page, "Ben Example")).toBeFocused();
   });
+
+  test("opening another person or Add person from a form with changes asks first", async ({ page, context }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByLabel("Birth place").fill("Ripon");
+    const dialog = page.getByRole("dialog", { name: "Discard your changes?" });
+
+    await personButton(page, "Ada Example").click();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+
+    await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await dialog.getByRole("button", { name: "Keep editing" }).click();
+    await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+
+    await personButton(page, "Ada Example").click();
+    await dialog.getByRole("button", { name: "Discard" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Ada Example" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".sheet")).toHaveCount(0);
+  });
 });
