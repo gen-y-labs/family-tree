@@ -29,14 +29,14 @@ type App = { url: string; fake: FakeServices; redeploy: () => Promise<void> };
 // The fake GitHub starts from the same fixture files as the server's DATA_DIR folder.
 export const ownServerTest = base.extend<{ data: Data; app: App }>({
   data: [{ tree: "tree.json", invites: "invites.json" }, { option: true }],
-  app: async ({ data }, use) => {
+  app: async ({ data }, provide) => {
     const read = (name: string) => readFileSync(path.join("e2e/fixtures", name));
     const fake = await startFakeServices({ "data/tree.json": read(data.tree), "data/invites.json": read(data.invites) });
     const port = await freePort();
     const dirs = [writeDataDir(fake.files)];
     const start = (dataDir: string) => startNext(port, serverEnv(port, { dataDir, fakeUrl: fake.url, firstAdmin: data.firstAdmin }));
     let server = await start(dirs[0]);
-    await use({
+    await provide({
       url: `http://localhost:${port}`,
       fake,
       redeploy: async () => {
@@ -49,5 +49,5 @@ export const ownServerTest = base.extend<{ data: Data; app: App }>({
     await fake.close();
     for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
   },
-  baseURL: async ({ app }, use) => use(app.url),
+  baseURL: async ({ app }, provide) => provide(app.url),
 });
