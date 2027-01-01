@@ -4,8 +4,8 @@ import { expect, ownServerTest, personButton, signInAs, test } from "./test";
 type Tree = { people: { id: string; givenName: string; familyName: string; [key: string]: unknown }[]; parentChild: unknown[]; partners: unknown[] };
 
 const savedTree = (files: Map<string, Buffer>): Tree => JSON.parse(files.get("data/tree.json")!.toString("utf8"));
-const statusRegion = (page: Page) => page.locator(".tree-screen > .messages [role=status]");
-const alertRegion = (page: Page) => page.locator(".tree-screen > .messages [role=alert]");
+const statusRegion = (page: Page) => page.locator(".tree-screen .messages [role=status]");
+const alertRegion = (page: Page) => page.locator(".tree-screen .messages [role=alert]");
 
 async function openPerson(page: Page, name: string) {
   await personButton(page, name).click();
@@ -166,6 +166,9 @@ ownServerTest("edit a person (criterion 19)", async ({ page, context, app }) => 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".details")).toContainText("14 July 1958, Whitby");
   expect(savedTree(app.fake.files).people.find((p) => p.id === "p_ben")!.birthPlace).toBe("Whitby");
+  await expect(page.locator(".sheet .messages [role=status]")).toHaveText("Saved. Others will see it in a few minutes.");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(statusRegion(page)).toHaveText("");
 });
 
 ownServerTest("a person cannot become their own ancestor (criterion 20)", async ({ page, context, app }) => {
@@ -323,6 +326,10 @@ test.describe("save errors", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await expect(alertRegion(page)).toHaveText("You are signed out. Sign in in a new tab, then press Save again.");
     await expect(page.getByLabel("Birth place")).toHaveValue("Ripon");
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
+    await expect(page.locator(".sheet")).toHaveCount(0);
+    await expect(alertRegion(page)).toHaveText("");
   });
 
   test("a network failure keeps the form open with the typing", async ({ page, context }) => {

@@ -288,11 +288,6 @@ fieldset {
   border-bottom: 1px solid var(--border);
 }
 
-.tree-screen > .messages {
-  position: relative;
-  z-index: 40;
-}
-
 .canvas {
   flex: 1;
   position: relative;

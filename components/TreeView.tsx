@@ -173,6 +173,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       historyEntryRef.current = true;
     }
     if (next.view === "details") returnFocusRef.current = next.personId;
+    setStatus("");
     setSheet(next);
   }, []);
 
@@ -222,6 +223,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
       dirtyRef.current = false;
       setSheet(null);
       setStale(null);
+      setAlert("");
       const id = returnFocusRef.current;
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-person-id="${id}"]`)?.focus());
     }
@@ -409,18 +411,17 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
         person={person}
         saving={saving}
         onSelect={(id) => {
-          returnFocusRef.current = id;
-          setSheet({ view: "details", personId: id });
+          openSheet({ view: "details", personId: id });
           pick(findPerson(tree, id)!);
         }}
-        onEdit={() => setSheet({ view: "edit", person })}
+        onEdit={() => openSheet({ view: "edit", person })}
         onFocus={() => {
           setFocusId(person.id);
           setCollapsed(new Set());
           centreOn(person.id, layoutTree(tree, visibleSet(tree, person.id, new Set())));
           closeSheet();
         }}
-        onAdd={(relation) => setSheet({ view: "add", person, relation })}
+        onAdd={(relation) => openSheet({ view: "add", person, relation })}
         onDelete={() => confirmDelete(person)}
         onUnlink={(relation, otherId) => confirmUnlink(person, relation, otherId)}
       />
@@ -431,6 +432,20 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
   const context = useMemo(
     () => ({ collapsed, selectedId, onOpen: (id: string) => openSheet({ view: "details", personId: id }), onToggle: toggle }),
     [collapsed, selectedId, openSheet, toggle],
+  );
+
+  const messages = (
+    <div className="messages">
+      <p role="status">{status}</p>
+      <div role="alert">
+        {alert && <p>{alert}</p>}
+        {stale && (
+          <button type="button" className="primary" onClick={loadLatest}>
+            Load latest
+          </button>
+        )}
+      </div>
+    </div>
   );
 
   return (
@@ -452,17 +467,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
           </button>
         </div>
       )}
-      <div className="messages">
-        <p role="status">{status}</p>
-        <div role="alert">
-          {alert && <p>{alert}</p>}
-          {stale && (
-            <button type="button" className="primary" onClick={loadLatest}>
-              Load latest
-            </button>
-          )}
-        </div>
-      </div>
+      {!sheet && messages}
       <div className="canvas" ref={canvasRef}>
         {tree.people.length === 0 ? (
           <div className="empty">
@@ -526,6 +531,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
               Close
             </button>
           </div>
+          {messages}
           <div className="sheet-body">{sheetContent()}</div>
         </section>
       )}
