@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { bothChangedMessage, conflictNote, mergeRelative, relativeFields, type RelativeFields } from "@/lib/merge";
+import { bothChangedMessage, conflictNote, holdsAnyEmail, mergeRelative, relativeFields, type RelativeFields } from "@/lib/merge";
 import { SAVED, sendSave } from "@/lib/save";
 import { normalizeEmail, validateInvites, type Invites, type Relative, type Role } from "@/lib/schema";
 import ConfirmDialog from "./ConfirmDialog";
@@ -27,11 +27,6 @@ const BLANK: RelativeFields = { name: "", role: "member", emails: "" };
 
 function emailList(fields: RelativeFields): string[] {
   return fields.emails.split("\n");
-}
-
-function sameRelative(relative: Relative, emails: string[]): boolean {
-  const wanted = new Set(emails.map(normalizeEmail));
-  return relative.emails.some((e) => wanted.has(normalizeEmail(e)));
 }
 
 export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }: Props) {
@@ -111,7 +106,7 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
   }
 
   function rowOf(emails: string[] | null): number {
-    return emails ? invites.relatives.findIndex((r) => sameRelative(r, emails)) : -1;
+    return emails ? invites.relatives.findIndex((r) => holdsAnyEmail(r, emails)) : -1;
   }
 
   function closeForm(row: number) {
@@ -139,7 +134,7 @@ export default function InviteEditor({ initialInvites, initialBaseSha, myEmail }
       emails: emailList(form.values).map(normalizeEmail).filter(Boolean),
     };
     const next: Invites = form.openedEmails
-      ? { relatives: invites.relatives.map((r) => (sameRelative(r, form.openedEmails!) ? relative : r)) }
+      ? { relatives: invites.relatives.map((r) => (holdsAnyEmail(r, form.openedEmails!) ? relative : r)) }
       : { relatives: [...invites.relatives, relative] };
     const row = rowOf(form.openedEmails);
     commit(next, () => closeForm(row));

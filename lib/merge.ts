@@ -35,6 +35,11 @@ export function relativeFields(relative: Relative): RelativeFields {
   return { name: relative.name, role: relative.role, emails: relative.emails.join("\n") };
 }
 
+export function holdsAnyEmail(relative: Relative, emails: string[]): boolean {
+  const wanted = new Set(emails.map(normalizeEmail));
+  return relative.emails.some((e) => wanted.has(normalizeEmail(e)));
+}
+
 export type RelativeMerge =
   | { status: "new"; values: RelativeFields }
   | { status: "merged"; match: Relative; values: RelativeFields; conflicts: Partial<Record<keyof RelativeFields, string>> }
@@ -49,8 +54,7 @@ export function mergeRelative(
   latest: Relative[],
 ): RelativeMerge {
   if (!openedEmails) return { status: "new", values: current };
-  const wanted = new Set(openedEmails.map(normalizeEmail));
-  const matches = latest.filter((r) => r.emails.some((e) => wanted.has(normalizeEmail(e))));
+  const matches = latest.filter((r) => holdsAnyEmail(r, openedEmails));
   if (matches.length !== 1) return { status: "gone" };
   return { status: "merged", match: matches[0], ...mergeLatest(opened, current, relativeFields(matches[0])) };
 }
