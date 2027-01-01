@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { formatDate } from "@/lib/dates";
 import { fullName, type Person, type Tree } from "@/lib/schema";
 import { childIds, findPerson, linkSentence, parentIds, partnerIds, type Relation } from "@/lib/tree";
@@ -126,6 +126,11 @@ export function AddRelative({ formRef, tree, person, relation, saving, onLinkExi
   const [mode, setMode] = useState<"choose" | "existing" | "new">("choose");
   const [picked, setPicked] = useState<Person | null>(null);
   const name = fullName(person);
+
+  // Each step removes the button that was pressed, so focus moves to the new step.
+  useEffect(() => {
+    document.getElementById(mode === "existing" && !picked ? "relative-search" : "sheet-heading")?.focus();
+  }, [mode, picked]);
 
   if (mode === "new") {
     return (

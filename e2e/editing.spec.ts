@@ -392,3 +392,25 @@ test.describe("save errors", () => {
     await expect(page.locator(".sheet")).toHaveCount(0);
   });
 });
+
+test("each Add relative step takes focus, and Escape still closes the form", async ({ page, context }) => {
+  await signInAs(context, "ben@example.com");
+  await page.goto("/");
+  await openPerson(page, "Eve Quarrington");
+  await page.getByRole("button", { name: "Add child" }).click();
+  await page.getByRole("button", { name: "Someone already in the tree" }).click();
+  await expect(page.getByLabel("Find them by name")).toBeFocused();
+  await page.getByLabel("Find them by name").fill("hana");
+  await page.locator(".sheet").getByRole("button", { name: "Hana Whitlock, born 1985" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Add child for Eve Quarrington" })).toBeFocused();
+  await page.getByRole("button", { name: "Pick someone else" }).click();
+  await expect(page.getByLabel("Find them by name")).toBeFocused();
+
+  await page.getByRole("button", { name: "Close" }).click();
+  await openPerson(page, "Eve Quarrington");
+  await page.getByRole("button", { name: "Add child" }).click();
+  await page.getByRole("button", { name: "A new person" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Add child: a new person" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".sheet")).toHaveCount(0);
+});

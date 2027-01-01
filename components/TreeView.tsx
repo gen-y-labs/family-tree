@@ -231,6 +231,16 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
     return () => window.removeEventListener("popstate", onPopState);
   }, [askToDiscard, closeSheet]);
 
+  const sheetOpen = sheet !== null;
+  useEffect(() => {
+    if (!sheetOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !confirm) requestClose();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sheetOpen, confirm, requestClose]);
+
   const sheetKey = sheet ? `${sheet.view}:${"personId" in sheet ? sheet.personId : "person" in sheet ? sheet.person.id : ""}` : "";
   useEffect(() => {
     if (sheetKey) document.getElementById("sheet-heading")?.focus();
@@ -519,13 +529,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
         )}
       </div>
       {sheet && (
-        <section
-          className="sheet"
-          aria-labelledby="sheet-heading"
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && !confirm) requestClose();
-          }}
-        >
+        <section className="sheet" aria-labelledby="sheet-heading">
           <div className="sheet-top">
             <button type="button" className="close" onClick={requestClose}>
               Close
