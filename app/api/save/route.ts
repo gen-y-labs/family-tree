@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { authOptions } from "@/lib/auth";
 import { commitRepoFile, readRepoFile } from "@/lib/github";
 import { findRelativeIn } from "@/lib/invites";
+import { COULD_NOT_SAVE } from "@/lib/save";
 import { validateInvites, validateTree, type Invites } from "@/lib/schema";
 
 const FILES = {
@@ -11,7 +12,6 @@ const FILES = {
 };
 
 const RETRIES = 3;
-const COULD_NOT_SAVE = "Could not save. Check your connection and press Save again.";
 
 function reply(status: number, body: object) {
   return NextResponse.json(body, { status });
