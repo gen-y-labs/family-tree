@@ -9,7 +9,10 @@ const RANK_GAP = 96;
 
 export type Point = { x: number; y: number };
 export type Box = { id: string; memberIds: string[]; x: number; y: number; width: number; height: number };
-export type Line = { childId: string; parentIds: string[]; from: Point; to: Point; bendY: number };
+// A line from parents more than one row above the child first runs along a bar at via.y, under its parents,
+// then down at via.x to its bar at bendY.
+export type Line = { childId: string; parentIds: string[]; from: Point; to: Point; bendY: number; via?: Point };
+type Route = Omit<Line, "bendY" | "via"> & { viaX?: number };
 export type Layout = {
   boxes: Box[];
   cards: Map<string, Point>;
@@ -17,47 +20,84 @@ export type Layout = {
   top: Point;
 };
 
-// In each row of children, the bars of parent sets that would touch or overlap sit at different heights
-// in the gap above the row, so a bar never joins one parent set's line to another set's child.
-function setBends(lines: Omit<Line, "bendY">[]): Line[] {
-  const sets = new Map<string, { rowY: number; start: number; end: number; lane: number }>();
-  const keyOf = (line: Omit<Line, "bendY">) => `${line.to.y}:${[...line.parentIds].sort().join(",")}`;
+const setOf = (line: Route) => [...line.parentIds].sort().join(",");
+
+// In each gap between rows, the bars of parent sets that would touch or overlap sit at different heights,
+// so a bar never joins one parent set's line to another set's child.
+function setBends(lines: Route[], rowUnder: (y: number) => number): Line[] {
+  const bars = new Map<string, { rowY: number; start: number; end: number; lane: number }>();
+  const arrival = (line: Route) => `${line.to.y}:${setOf(line)}`;
+  const departure = (line: Route) => `${rowUnder(line.from.y)}:${setOf(line)}`;
+  const addBar = (key: string, rowY: number, xs: number[]) => {
+    const bar = bars.get(key) ?? { rowY, start: xs[0], end: xs[0], lane: 0 };
+    bar.start = Math.min(bar.start, ...xs);
+    bar.end = Math.max(bar.end, ...xs);
+    bars.set(key, bar);
+  };
   for (const line of lines) {
-    const set = sets.get(keyOf(line)) ?? { rowY: line.to.y, start: line.from.x, end: line.from.x, lane: 0 };
-    set.start = Math.min(set.start, line.to.x);
-    set.end = Math.max(set.end, line.to.x);
-    sets.set(keyOf(line), set);
+    if (line.viaX === undefined) {
+      addBar(arrival(line), line.to.y, [line.from.x, line.to.x]);
+    } else {
+      addBar(departure(line), rowUnder(line.from.y), [line.from.x, line.viaX]);
+      addBar(arrival(line), line.to.y, [line.viaX, line.to.x]);
+    }
   }
   const laneCount = new Map<number, number>();
-  for (const rowY of new Set([...sets.values()].map((set) => set.rowY))) {
+  for (const rowY of new Set([...bars.values()].map((bar) => bar.rowY))) {
     const laneEnds: number[] = [];
-    for (const set of [...sets.values()].filter((s) => s.rowY === rowY).sort((a, b) => a.start - b.start)) {
-      const free = laneEnds.findIndex((end) => end + CARD_GAP < set.start);
-      set.lane = free === -1 ? laneEnds.length : free;
-      laneEnds[set.lane] = set.end;
+    for (const bar of [...bars.values()].filter((b) => b.rowY === rowY).sort((a, b) => a.start - b.start)) {
+      const free = laneEnds.findIndex((end) => end + CARD_GAP < bar.start);
+      bar.lane = free === -1 ? laneEnds.length : free;
+      laneEnds[bar.lane] = bar.end;
     }
     laneCount.set(rowY, laneEnds.length);
   }
-  return lines.map((line) => {
-    const { rowY, lane } = sets.get(keyOf(line))!;
-    return { ...line, bendY: rowY - (RANK_GAP * (lane + 1)) / (laneCount.get(rowY)! + 1) };
-  });
+  const barY = (key: string) => {
+    const { rowY, lane } = bars.get(key)!;
+    return rowY - (RANK_GAP * (lane + 1)) / (laneCount.get(rowY)! + 1);
+  };
+  return lines.map(({ viaX, ...line }) => ({
+    ...line,
+    bendY: barY(arrival(line)),
+    ...(viaX === undefined ? {} : { via: { x: viaX, y: barY(departure(line)) } }),
+  }));
 }
 
-// A child's line that would run down the same x as another parent set's drop moves aside, toward its own
-// parents, so the two never read as one line from the wrong parent into the child.
-function moveOffDrops(lines: Omit<Line, "bendY">[]): Omit<Line, "bendY">[] {
-  const setOf = (line: Omit<Line, "bendY">) => [...line.parentIds].sort().join(",");
+// A child's line that would run down the same x as another parent set's drop into the same gap moves aside,
+// toward its own parents, so the two never read as one line from the wrong parent into the child.
+function moveOffDrops(lines: Route[], rowUnder: (y: number) => number): Route[] {
   return lines.map((line) => {
     const onDrop = lines.some(
       (other) =>
-        other.to.y === line.to.y &&
+        rowUnder(other.from.y) === line.to.y &&
         other.from.x === line.to.x &&
         other.childId !== line.childId &&
         setOf(other) !== setOf(line),
     );
     if (!onDrop) return line;
     return { ...line, to: { ...line.to, x: line.to.x + Math.sign(line.from.x - line.to.x) * CARD_GAP } };
+  });
+}
+
+// A line that skips a row runs down in a gap clear of every box in the rows it spans and of every other such
+// line beside it, so it never crosses a card or runs along another parent set's line. It takes the free x
+// nearest its child. Lines from one parent set into one row share it.
+function routeLongLines(lines: Route[], boxes: Box[], rowUnder: (y: number) => number): Route[] {
+  const runs = new Map<string, { x: number; top: number; bottom: number }>();
+  return lines.map((line) => {
+    if (line.to.y <= rowUnder(line.from.y)) return line;
+    const key = `${line.to.y}:${setOf(line)}`;
+    if (!runs.has(key)) {
+      const [top, bottom] = [line.from.y, line.to.y];
+      const blocked = [
+        ...boxes.filter((b) => b.y <= bottom && b.y + b.height >= top).map((b) => [b.x - CARD_GAP, b.x + b.width + CARD_GAP]),
+        ...[...runs.values()].filter((r) => r.top < bottom && top < r.bottom).map((r) => [r.x - CARD_GAP, r.x + CARD_GAP]),
+      ];
+      const free = [line.to.x, ...blocked.flat()].filter((x) => blocked.every(([lo, hi]) => x <= lo || x >= hi));
+      const x = free.reduce((best, x) => (Math.abs(x - line.to.x) < Math.abs(best - line.to.x) ? x : best));
+      runs.set(key, { x, top, bottom });
+    }
+    return { ...line, viaX: runs.get(key)!.x };
   });
 }
 
@@ -140,7 +180,7 @@ export function layoutTree(tree: Tree, visible?: Set<string>): Layout {
     return box;
   });
 
-  const lines: Omit<Line, "bendY">[] = [];
+  const lines: Route[] = [];
   for (const childId of ids) {
     const parents = parentChild.filter((l) => l.childId === childId).map((l) => l.parentId);
     if (!parents.length) continue;
@@ -162,9 +202,13 @@ export function layoutTree(tree: Tree, visible?: Set<string>): Layout {
     }
   }
 
+  const rows = [...new Set(boxes.map((b) => b.y))].sort((a, b) => a - b);
+  const rowUnder = (y: number) => rows.find((rowY) => rowY > y) ?? Infinity;
+  const routed = routeLongLines(moveOffDrops(lines, rowUnder), boxes, rowUnder);
+
   const topY = Math.min(...boxes.map((b) => b.y));
   const topRow = boxes.filter((b) => b.y === topY);
   const left = Math.min(...topRow.map((b) => b.x));
   const right = Math.max(...topRow.map((b) => b.x + b.width));
-  return { boxes, cards, lines: setBends(moveOffDrops(lines)), top: boxes.length ? { x: (left + right) / 2, y: topY } : { x: 0, y: 0 } };
+  return { boxes, cards, lines: setBends(routed, rowUnder), top: boxes.length ? { x: (left + right) / 2, y: topY } : { x: 0, y: 0 } };
 }

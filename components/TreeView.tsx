@@ -563,7 +563,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
                   {layout.lines.map((line) => (
                     <path
                       key={`${line.childId}-${line.parentIds.join("-")}`}
-                      d={`M ${line.from.x} ${line.from.y} V ${line.bendY} H ${line.to.x} V ${line.to.y}`}
+                      d={`M ${line.from.x} ${line.from.y} ${line.via ? `V ${line.via.y} H ${line.via.x} ` : ""}V ${line.bendY} H ${line.to.x} V ${line.to.y}`}
                     />
                   ))}
                 </svg>

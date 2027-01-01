@@ -8,29 +8,55 @@ const pc = (parentId: string, childId: string) => ({ parentId, childId });
 const card = (layout: Layout, id: string) => layout.cards.get(id)!;
 const centreX = (layout: Layout, id: string) => card(layout, id).x + CARD_WIDTH / 2;
 const linesTo = (layout: Layout, childId: string) => layout.lines.filter((l) => l.childId === childId);
-// A line runs down from its parents, along its bar at bendY, then down into its child.
+// A line runs down from its parents, along its bar at bendY, then down into its child. A line from parents
+// more than one row up first runs along a bar at via.y and down at via.x.
 function segments(line: Line) {
-  return [
-    { level: false, at: line.from.x, from: line.from.y, to: line.bendY },
-    { level: true, at: line.bendY, from: line.from.x, to: line.to.x },
-    { level: false, at: line.to.x, from: line.bendY, to: line.to.y },
-  ].map(({ level, at, from, to }) => ({ level, at, start: Math.min(from, to), end: Math.max(from, to) }));
+  const corners = [
+    line.from,
+    ...(line.via ? [{ x: line.from.x, y: line.via.y }, line.via, { x: line.via.x, y: line.bendY }] : [{ x: line.from.x, y: line.bendY }]),
+    { x: line.to.x, y: line.bendY },
+    line.to,
+  ];
+  return corners.slice(1).map((end, i) => {
+    const start = corners[i];
+    const level = start.y === end.y;
+    const [a, b] = level ? [start.x, end.x] : [start.y, end.y];
+    return { level, at: level ? start.y : start.x, start: Math.min(a, b), end: Math.max(a, b) };
+  });
+}
+type Segment = ReturnType<typeof segments>[number];
+
+// Two segments meet when they run along each other, or when one ends on the other. A plain crossing is fine.
+function meet(s: Segment, t: Segment): boolean {
+  if (s.level === t.level) return s.at === t.at && s.start <= t.end && t.start <= s.end;
+  const endsOn = (u: Segment, v: Segment) => (u.start === v.at || u.end === v.at) && v.start <= u.at && u.at <= v.end;
+  return endsOn(s, t) || endsOn(t, s);
 }
 
-// Lines to the same child may meet. Any other two parent sets' lines that run along each other would
-// read as one line from the wrong parents.
+// Lines to the same child may meet. Any other two parent sets' lines that meet would read as one line from
+// the wrong parents. Segments are compared over their whole length, however many rows a line spans.
 function sharedSegments(layout: Layout): string[] {
   const setOf = (line: Line) => [...line.parentIds].sort().join("+");
   return layout.lines.flatMap((a, i) =>
     layout.lines
       .slice(i + 1)
       .filter((b) => setOf(a) !== setOf(b) && a.childId !== b.childId)
-      .filter((b) =>
-        segments(a).some((s) =>
-          segments(b).some((t) => s.level === t.level && s.at === t.at && s.start <= t.end && t.start <= s.end),
-        ),
-      )
+      .filter((b) => segments(a).some((s) => segments(b).some((t) => meet(s, t))))
       .map((b) => `${setOf(a)} to ${a.childId} and ${setOf(b)} to ${b.childId}`),
+  );
+}
+
+function crossedCards(layout: Layout): string[] {
+  return layout.lines.flatMap((line) =>
+    [...layout.cards].flatMap(([id, { x, y }]) =>
+      segments(line).some(({ level, at, start, end }) =>
+        level
+          ? y < at && at < y + CARD_HEIGHT && start < x + CARD_WIDTH && x < end
+          : x < at && at < x + CARD_WIDTH && start < y + CARD_HEIGHT && y < end,
+      )
+        ? [`${line.parentIds.join("+")} to ${line.childId} crosses ${id}`]
+        : [],
+    ),
   );
 }
 
@@ -44,30 +70,50 @@ function seededRandom(seed: number) {
   };
 }
 
-// Three generations. Each person gets up to two partners and up to three children, half of them with
-// only that parent. The links are shuffled because the order they were added in changes the layout.
+// Two families of three generations. Each person gets up to two partners and up to three children, half of
+// them with only that parent. Then up to three people of one family have children with people of the other,
+// often of another generation, like Dad's brother with Mum's niece. They become partners only when neither has
+// a partner or a child yet. Otherwise partners could put a parent and child in one box, or a couple below their
+// own child. The links are shuffled because the order they were added in changes the layout.
 function randomTree(random: () => number): Tree {
   const tree: Tree = { people: [], parentChild: [], partners: [] };
   const upTo = (n: number) => Math.floor(random() * (n + 1));
+  const pick = <T,>(list: T[]) => list[upTo(list.length - 1)];
   const addPerson = () => {
     const id = `p${tree.people.length}`;
     tree.people.push(...people(id));
     return id;
   };
-  let generation = [addPerson()];
-  for (let depth = 0; depth < 3; depth++) {
-    const children: string[] = [];
-    for (const person of generation) {
-      const partners = Array.from({ length: upTo(2) }, addPerson);
-      partners.forEach((b) => tree.partners.push({ a: person, b }));
-      for (let n = upTo(3); n > 0; n--) {
-        const child = addPerson();
-        tree.parentChild.push(pc(person, child));
-        if (partners.length && random() < 0.5) tree.parentChild.push(pc(partners[upTo(partners.length - 1)], child));
-        children.push(child);
+  const addFamily = () => {
+    const members: string[] = [];
+    let generation = [addPerson()];
+    for (let depth = 0; depth < 3; depth++) {
+      const children: string[] = [];
+      for (const person of generation) {
+        const partners = Array.from({ length: upTo(2) }, addPerson);
+        partners.forEach((b) => tree.partners.push({ a: person, b }));
+        members.push(person, ...partners);
+        for (let n = upTo(3); n > 0; n--) {
+          const child = addPerson();
+          tree.parentChild.push(pc(person, child));
+          if (partners.length && random() < 0.5) tree.parentChild.push(pc(partners[upTo(partners.length - 1)], child));
+          children.push(child);
+        }
       }
+      generation = children.slice(0, 4);
     }
-    generation = children.slice(0, 4);
+    return [...members, ...generation];
+  };
+  const [first, second] = [addFamily(), addFamily()];
+  for (let n = upTo(3); n > 0; n--) {
+    const [a, b] = [pick(first), pick(second)];
+    const alone = (id: string) =>
+      tree.partners.every((l) => l.a !== id && l.b !== id) && tree.parentChild.every((l) => l.parentId !== id);
+    if (alone(a) && alone(b) && random() < 0.7) tree.partners.push({ a, b });
+    for (let kids = upTo(2); kids > 0; kids--) {
+      const child = addPerson();
+      tree.parentChild.push(pc(a, child), pc(b, child));
+    }
   }
   for (const list of [tree.people, tree.parentChild, tree.partners] as unknown[][]) {
     for (let i = list.length - 1; i > 0; i--) {
@@ -185,14 +231,52 @@ describe("layoutTree", () => {
     }
   });
 
-  it("never lets two parent sets share a line in 400 random trees (criterion 17)", () => {
+  it("keeps each child's lines to its own parents when a couple spans generations (criterion 17)", () => {
+    const links = (text: string) => text.split(" ").map((link) => link.split(/[>=]/));
+    const family = (ids: string, parents: string, partners: string): Tree => ({
+      people: people(...ids.split(" ")),
+      parentChild: links(parents).map(([parent, child]) => pc(parent, child)),
+      partners: links(partners).map(([a, b]) => ({ a, b })),
+    });
+    // Dad's brother Bro partners Mum's niece. Mum sits two rows under her parents PB and MB, with her
+    // sister's couple in the row between. This add order drew Mum's line on top of the sister's.
+    const inLaws = family(
+      "K1 MA Niece K3 MB MumSis MumSisH Dad Bro PA Mum PB K4 K2",
+      "MB>Mum PB>MumSis MA>Bro Bro>K3 MA>Dad PA>Bro Bro>K4 MumSisH>Niece Mum>K1 Dad>K2 Niece>K3 Dad>K1 Niece>K4 Mum>K2 PB>Mum MumSis>Niece PA>Dad MB>MumSis",
+      "PA=MA Dad=Mum MumSis=MumSisH Bro=Niece PB=MB",
+    );
+    // Uncle has a child with Dad's daughter, with and without a partner link. The line that skips a row
+    // ran through Dad's card.
+    const uncle = (partners: string) =>
+      family("Gran Gramps Dad Uncle Girl Kid", "Gran>Dad Gramps>Dad Gran>Uncle Gramps>Uncle Dad>Girl Uncle>Kid Girl>Kid", partners);
+    const random = seededRandom(2);
+    const shuffled = (tree: Tree): Tree => {
+      const order = <T,>(list: T[]) => list.map((item) => ({ item, key: random() })).sort((a, b) => a.key - b.key).map(({ item }) => item);
+      return { people: order(tree.people), parentChild: order(tree.parentChild), partners: order(tree.partners) };
+    };
+    const trees = [inLaws, uncle("Gran=Gramps Uncle=Girl"), uncle("Gran=Gramps")];
+    for (const tree of [...trees, ...trees.flatMap((t) => Array.from({ length: 100 }, () => shuffled(t)))]) {
+      const layout = layoutTree(tree);
+      expect(sharedSegments(layout), JSON.stringify(tree)).toEqual([]);
+      expect(crossedCards(layout), JSON.stringify(tree)).toEqual([]);
+    }
+    const mum = linesTo(layoutTree(inLaws), "Mum");
+    expect(mum.map((l) => l.parentIds.sort())).toEqual([["MB", "PB"]]);
+    expect(mum[0].via).toBeDefined();
+  });
+
+  it("never lets two parent sets share a line or cross a card in 400 random trees (criterion 17)", () => {
     const random = seededRandom(1);
+    let longLines = 0;
     for (let i = 0; i < 400; i++) {
       const tree = randomTree(random);
       const layout = layoutTree(tree);
       expect(sharedSegments(layout), JSON.stringify(tree)).toEqual([]);
+      expect(crossedCards(layout), JSON.stringify(tree)).toEqual([]);
       for (const line of layout.lines) expect(Math.abs(line.to.x - centreX(layout, line.childId))).toBeLessThan(CARD_WIDTH / 2);
+      longLines += layout.lines.filter((l) => l.via).length;
     }
+    expect(longLines).toBeGreaterThan(100);
   });
 
   it("keeps a chain of partners in chain order", () => {
