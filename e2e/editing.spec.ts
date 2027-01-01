@@ -77,10 +77,14 @@ ownServerTest.describe("add a person (criteria 14, 15)", () => {
     expect(savedTree(app.fake.files).people[0].birthDate).toBe("1932");
   });
 
-  ownServerTest("a day without a month shows a field error", async ({ page, context }) => {
+  ownServerTest("a failed check shows field errors and focuses the first wrong field", async ({ page, context }) => {
     await signInAs(context, "ben@example.com");
     await page.goto("/");
     await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByLabel("Given name")).toBeFocused();
+    await expect(page.getByLabel("Given name")).toHaveAccessibleDescription("Enter a given name.");
+
     await page.getByLabel("Given name").fill("Kay");
     await page.getByLabel("Family name").fill("Lee");
     const birth = page.getByRole("group", { name: "Birth date" });
@@ -88,6 +92,9 @@ ownServerTest.describe("add a person (criteria 14, 15)", () => {
     await birth.getByLabel("Day").fill("4");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(birth.getByText("Pick a month before adding a day.")).toBeVisible();
+    await expect(birth.getByLabel("Day")).toBeFocused();
+    await expect(birth.getByLabel("Day")).toHaveAttribute("aria-invalid", "true");
+    await expect(birth.getByLabel("Year")).not.toHaveAttribute("aria-invalid");
     await expect(birth.getByLabel("Year")).toHaveAccessibleDescription("Pick a month before adding a day.");
   });
 });

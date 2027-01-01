@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useState, type FormEvent, type Ref } from "react";
-import { formatDate, partsFromStored, storedFromParts, type DateParts } from "@/lib/dates";
+import { formatDate, partsFromStored, storedFromParts, type DateError, type DateParts } from "@/lib/dates";
 import { bothChangedMessage, conflictNote, mergeLatest } from "@/lib/merge";
 import { fullName, type Person, type Tree } from "@/lib/schema";
 import { findPerson } from "@/lib/tree";
@@ -91,7 +91,7 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
   const [opened, setOpened] = useState(() => valuesOf(person));
   const [values, setValues] = useState(opened);
   const [notes, setNotes] = useState<Partial<Record<Field, string>>>({});
-  const [errors, setErrors] = useState<Partial<Record<"givenName" | "familyName" | "birth" | "death", string>>>({});
+  const [errors, setErrors] = useState<{ givenName?: string; familyName?: string; birth?: DateError; death?: DateError }>({});
   const [gone, setGone] = useState("");
 
   const dirty = JSON.stringify(fieldsOf(values)) !== JSON.stringify(fieldsOf(opened));
@@ -127,11 +127,20 @@ export default function PersonForm({ ref, person, heading, sentence, saving, onS
     const found = {
       givenName: values.givenName.trim() ? undefined : "Enter a given name.",
       familyName: values.familyName.trim() ? undefined : "Enter a family name.",
-      birth: birth.ok ? undefined : birth.message,
-      death: death.ok ? undefined : death.message,
+      birth: birth.ok ? undefined : birth,
+      death: death.ok ? undefined : death,
     };
     setErrors(found);
-    if (Object.values(found).some(Boolean) || !birth.ok || !death.ok) return;
+    if (found.givenName || found.familyName || !birth.ok || !death.ok) {
+      const first = [
+        found.givenName && "given-name",
+        found.familyName && "family-name",
+        !birth.ok && `birth-date-${birth.field}`,
+        !death.ok && `death-date-${death.field}`,
+      ].find(Boolean);
+      requestAnimationFrame(() => document.getElementById(first as string)?.focus());
+      return;
+    }
     const birthPlace = values.birthPlace.trim();
     const deathPlace = values.living ? "" : values.deathPlace.trim();
     onSave({

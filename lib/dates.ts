@@ -15,9 +15,9 @@ export const MONTHS = [
 
 export type DateParts = { year: string; month: string; day: string };
 
-export type PartsResult =
-  | { ok: true; value: string | undefined }
-  | { ok: false; field: keyof DateParts; message: string };
+export type DateError = { ok: false; field: keyof DateParts; message: string };
+
+export type PartsResult = { ok: true; value: string | undefined } | DateError;
 
 const STORED = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
 
