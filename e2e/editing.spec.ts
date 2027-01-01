@@ -444,6 +444,73 @@ ownServerTest("after Load latest, a death detail someone else changed shows whil
   await b.context().close();
 });
 
+// Holds every save until the test calls the returned function.
+async function holdSaves(page: Page) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/save", async (route) => {
+    await released;
+    await route.continue();
+  });
+  return release;
+}
+
+ownServerTest.describe("while a save runs, the panel stays", () => {
+  ownServerTest("Close, Escape, Back, and Focus wait for a delete, which then stays in the app", async ({ page, context, app }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    const release = await holdSaves(page);
+    await openPerson(page, "Gus Example");
+    await page.getByRole("button", { name: "Delete" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(statusRegion(page)).toHaveText("Saving...");
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Gus Example" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.goBack();
+    await page.getByRole("button", { name: "Focus" }).click();
+    await expect(page.getByRole("heading", { level: 2, name: "Gus Example" })).toBeVisible();
+    await expect(page.getByText("Showing Gus Example's family")).toHaveCount(0);
+
+    release();
+    await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+    await expect(page.locator(".sheet")).toHaveCount(0);
+    await expect(personButton(page, "Gus Example")).toHaveCount(0);
+    await openPerson(page, "Ben Example");
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(personButton(page, "Ben Example")).toBeVisible();
+    expect(app.fake.commits).toHaveLength(1);
+  });
+
+  ownServerTest("Close and Back do not offer Discard for a form that is saving", async ({ page, context, app }) => {
+    await signInAs(context, "ben@example.com");
+    await page.goto("/");
+    const release = await holdSaves(page);
+    await page.locator(".toolbar").getByRole("button", { name: "Add person" }).click();
+    await page.getByLabel("Given name").fill("Ivy");
+    await page.getByLabel("Family name").fill("Nakamura");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(statusRegion(page)).toHaveText("Saving...");
+
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByLabel("Given name")).toHaveValue("Ivy");
+
+    release();
+    await expect(page.getByRole("heading", { level: 2, name: "Ivy Nakamura" })).toBeVisible();
+    expect(savedTree(app.fake.files).people.some((p) => p.givenName === "Ivy")).toBe(true);
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.locator(".sheet")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(personButton(page, "Ivy Nakamura")).toBeVisible();
+  });
+});
+
 test.describe("save errors", () => {
   test("a 401 keeps the form open with the typing", async ({ page, context }) => {
     await signInAs(context, "ben@example.com");

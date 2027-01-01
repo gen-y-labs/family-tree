@@ -138,6 +138,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
   const [stale, setStale] = useState<{ data: Tree; baseSha: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  // While a save runs, the panel stays as it is, because the save's result decides what shows next.
   const savingRef = useRef(false);
   const formRef = useRef<FormHandle>(null);
   const dirtyRef = useRef(false);
@@ -194,11 +195,13 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   // Opening a sheet adds a history entry, so Back closes it instead of leaving the app.
   const closeSheet = useCallback(() => {
+    if (savingRef.current) return;
     closingRef.current = true;
     window.history.back();
   }, []);
 
   const askToDiscard = useCallback((discard: () => void) => {
+    if (savingRef.current) return;
     setConfirm({
       message: "Discard your changes?",
       confirmLabel: "Discard",
@@ -227,7 +230,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   useEffect(() => {
     function onPopState() {
-      if (!closingRef.current && dirtyRef.current) {
+      if (!closingRef.current && (dirtyRef.current || savingRef.current)) {
         window.history.pushState({ familySheet: true }, "");
         askToDiscard(closeSheet);
         return;
@@ -460,6 +463,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
         }}
         onEdit={() => openSheet({ view: "edit", person })}
         onFocus={() => {
+          if (savingRef.current) return;
           setFocusId(person.id);
           setCollapsed(new Set());
           centreOn(person.id, layoutTree(tree, visibleSet(tree, person.id, new Set())));
