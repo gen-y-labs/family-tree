@@ -44,8 +44,10 @@ type Confirm = { message: string; confirmLabel: string; cancelLabel?: string; on
 
 type Props = { initialTree: Tree; initialBaseSha: string; isAdmin: boolean };
 
+type Member = { id: string; name: string; years: string; hasChildren: boolean };
+type BoxData = { members: Member[] };
+
 type TreeContextValue = {
-  tree: Tree;
   collapsed: Set<string>;
   selectedId: string | null;
   onOpen: (id: string) => void;
@@ -59,11 +61,10 @@ function visibleSet(tree: Tree, focusId: string | null, collapsed: Set<string>):
   return new Set([...base].filter((id) => !hidden.has(id)));
 }
 
-function PersonCard({ id }: { id: string }) {
-  const { tree, collapsed, selectedId, onOpen, onToggle } = useContext(TreeContext)!;
-  const person = findPerson(tree, id)!;
-  const name = fullName(person);
-  const years = lifeYears(person);
+// Cards take their text from node data, not from the tree in context: React Flow swaps in new nodes
+// one render late, and a card for a person who was just deleted must still render.
+function PersonCard({ member: { id, name, years, hasChildren } }: { member: Member }) {
+  const { collapsed, selectedId, onOpen, onToggle } = useContext(TreeContext)!;
   const isCollapsed = collapsed.has(id);
   return (
     <div className={`card${selectedId === id ? " selected" : ""}`} style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}>
@@ -77,7 +78,7 @@ function PersonCard({ id }: { id: string }) {
         <span className="name">{name}</span>
         <span className="years">{years}</span>
       </button>
-      {childIds(tree, id).length > 0 && (
+      {hasChildren && (
         <button
           type="button"
           className="collapse"
@@ -92,11 +93,11 @@ function PersonCard({ id }: { id: string }) {
   );
 }
 
-function BoxNode({ data }: NodeProps<Node<{ memberIds: string[] }>>) {
+function BoxNode({ data }: NodeProps<Node<BoxData>>) {
   return (
     <div className="box" style={{ gap: CARD_GAP }}>
-      {data.memberIds.map((id) => (
-        <PersonCard key={id} id={id} />
+      {data.members.map((member) => (
+        <PersonCard key={member.id} member={member} />
       ))}
     </div>
   );
@@ -134,7 +135,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   const visible = useMemo(() => visibleSet(tree, focusId, collapsed), [tree, focusId, collapsed]);
   const layout = useMemo(() => layoutTree(tree, visible), [tree, visible]);
-  const nodes = useMemo<Node<{ memberIds: string[] }>[]>(
+  const nodes = useMemo<Node<BoxData>[]>(
     () =>
       layout.boxes.map((box) => ({
         id: box.id,
@@ -142,12 +143,17 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
         position: { x: box.x, y: box.y },
         width: box.width,
         height: box.height,
-        data: { memberIds: box.memberIds },
+        data: {
+          members: box.memberIds.map((id) => {
+            const person = findPerson(tree, id)!;
+            return { id, name: fullName(person), years: lifeYears(person), hasChildren: childIds(tree, id).length > 0 };
+          }),
+        },
         draggable: false,
         selectable: false,
         focusable: false,
       })),
-    [layout],
+    [layout, tree],
   );
 
   const showTop = useCallback(() => {
@@ -411,8 +417,8 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   const focused = focusId ? findPerson(tree, focusId) : undefined;
   const context = useMemo(
-    () => ({ tree, collapsed, selectedId, onOpen: (id: string) => openSheet({ view: "details", personId: id }), onToggle: toggle }),
-    [tree, collapsed, selectedId, openSheet, toggle],
+    () => ({ collapsed, selectedId, onOpen: (id: string) => openSheet({ view: "details", personId: id }), onToggle: toggle }),
+    [collapsed, selectedId, openSheet, toggle],
   );
 
   return (
