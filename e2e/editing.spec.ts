@@ -4,7 +4,7 @@ import { expect, ownServerTest, personButton, signInAs, test } from "./test";
 type Tree = { people: { id: string; givenName: string; familyName: string; [key: string]: unknown }[]; parentChild: unknown[]; partners: unknown[] };
 
 const savedTree = (files: Map<string, Buffer>): Tree => JSON.parse(files.get("data/tree.json")!.toString("utf8"));
-const statusRegion = (page: Page) => page.locator(".tree-screen .messages [role=status]");
+const statusRegion = (page: Page) => page.locator(".tree-screen > [role=status]");
 const alertRegion = (page: Page) => page.locator(".tree-screen .messages [role=alert]");
 
 async function openPerson(page: Page, name: string) {
@@ -178,9 +178,12 @@ ownServerTest("delete a person through the panel (criterion 18)", async ({ page,
   await expect(page.getByRole("button", { name: "Delete" })).toBeFocused();
   expect(app.fake.commits).toEqual([]);
 
+  await statusRegion(page).evaluate((region) => region.setAttribute("data-before-delete", ""));
   await page.getByRole("button", { name: "Delete" }).click();
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(statusRegion(page)).toHaveText("Saved. Others will see it in a few minutes.");
+  await expect(statusRegion(page)).toHaveAttribute("data-before-delete");
+  await expect(page.locator(".tree-screen > .messages .status")).toHaveText("Saved. Others will see it in a few minutes.");
   await expect(personButton(page, "Gus Example")).toHaveCount(0);
   await expect(personButton(page, "Ben Example")).toBeFocused();
   await expect(personButton(page, "Finn Example")).toBeVisible();
@@ -207,7 +210,7 @@ ownServerTest("edit a person (criterion 19)", async ({ page, context, app }) => 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.locator(".details")).toContainText("14 July 1958, Whitby");
   expect(savedTree(app.fake.files).people.find((p) => p.id === "p_ben")!.birthPlace).toBe("Whitby");
-  await expect(page.locator(".sheet .messages [role=status]")).toHaveText("Saved. Others will see it in a few minutes.");
+  await expect(page.locator(".sheet .messages .status")).toHaveText("Saved. Others will see it in a few minutes.");
   await page.getByRole("button", { name: "Edit" }).click();
   await expect(statusRegion(page)).toHaveText("");
 });

@@ -139,7 +139,8 @@ fieldset {
 }
 
 .messages [role="alert"]:not(:empty),
-.messages [role="status"]:not(:empty) {
+.messages [role="status"]:not(:empty),
+.messages .status:not(:empty) {
   padding: 8px 12px;
 }
 
@@ -151,7 +152,8 @@ fieldset {
   align-items: center;
 }
 
-.messages [role="status"]:not(:empty) {
+.messages [role="status"]:not(:empty),
+.messages .status:not(:empty) {
   background: #e8f1f8;
 }
 

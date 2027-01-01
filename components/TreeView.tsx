@@ -479,7 +479,7 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   const messages = (
     <div className="messages">
-      <p role="status">{status}</p>
+      <p className="status">{status}</p>
       <div role="alert">
         {alert && <p>{alert}</p>}
         {stale && (
@@ -493,6 +493,10 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
 
   return (
     <div className="tree-screen">
+      {/* The visible messages move between the tree and the panel, so screen readers hear this one copy. */}
+      <p role="status" className="visually-hidden">
+        {status}
+      </p>
       <Toolbar
         tree={tree}
         isAdmin={isAdmin}
