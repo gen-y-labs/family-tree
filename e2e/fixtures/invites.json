@@ -1,0 +1,26 @@
+{
+  "relatives": [
+    {
+      "name": "Ada Example",
+      "role": "admin",
+      "emails": [
+        "ada@example.com",
+        "ada.work@example.com"
+      ]
+    },
+    {
+      "name": "Ben Example",
+      "role": "member",
+      "emails": [
+        "ben@example.com"
+      ]
+    },
+    {
+      "name": "Cleo Example",
+      "role": "member",
+      "emails": [
+        "cleo@example.com"
+      ]
+    }
+  ]
+}

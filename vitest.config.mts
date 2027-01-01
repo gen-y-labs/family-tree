@@ -12,5 +12,13 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    env: {
+      DATA_DIR: "e2e/fixtures",
+      NEXTAUTH_URL: "https://family.example",
+      NEXTAUTH_SECRET: "test-nextauth-secret",
+      SIGNIN_LINK_SECRET: "test-link-secret",
+      COMMIT_SHA: "0000000000000000000000000000000000000001",
+      GITHUB_TOKEN: "test-token",
+    },
   },
 });

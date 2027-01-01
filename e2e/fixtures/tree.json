@@ -1,0 +1,113 @@
+{
+  "people": [
+    {
+      "id": "p_ada",
+      "givenName": "Ada",
+      "familyName": "Example",
+      "birthDate": "1932-03",
+      "birthPlace": "Leeds",
+      "deathDate": "2001",
+      "deathPlace": "York",
+      "living": false
+    },
+    {
+      "id": "p_carl",
+      "givenName": "Carl",
+      "familyName": "Example",
+      "birthDate": "1930",
+      "deathDate": "1999-11-02",
+      "living": false
+    },
+    {
+      "id": "p_ben",
+      "givenName": "Ben",
+      "familyName": "Example",
+      "birthDate": "1958-07-14",
+      "birthPlace": "York",
+      "living": true
+    },
+    {
+      "id": "p_dora",
+      "givenName": "Dora",
+      "familyName": "Example",
+      "birthDate": "1961",
+      "living": true
+    },
+    {
+      "id": "p_eve",
+      "givenName": "Eve",
+      "familyName": "Quarrington",
+      "birthDate": "1960",
+      "living": true
+    },
+    {
+      "id": "p_finn",
+      "givenName": "Finn",
+      "familyName": "Example",
+      "birthDate": "1990",
+      "living": true
+    },
+    {
+      "id": "p_gus",
+      "givenName": "Gus",
+      "familyName": "Example",
+      "birthDate": "1993",
+      "living": true
+    },
+    {
+      "id": "p_hana",
+      "givenName": "Hana",
+      "familyName": "Whitlock",
+      "birthDate": "1985",
+      "living": true
+    }
+  ],
+  "parentChild": [
+    {
+      "parentId": "p_ada",
+      "childId": "p_ben"
+    },
+    {
+      "parentId": "p_carl",
+      "childId": "p_ben"
+    },
+    {
+      "parentId": "p_ada",
+      "childId": "p_dora"
+    },
+    {
+      "parentId": "p_carl",
+      "childId": "p_dora"
+    },
+    {
+      "parentId": "p_ben",
+      "childId": "p_finn"
+    },
+    {
+      "parentId": "p_eve",
+      "childId": "p_finn"
+    },
+    {
+      "parentId": "p_ben",
+      "childId": "p_gus"
+    },
+    {
+      "parentId": "p_eve",
+      "childId": "p_gus"
+    },
+    {
+      "parentId": "p_dora",
+      "childId": "p_hana"
+    }
+  ],
+  "partners": [
+    {
+      "a": "p_ada",
+      "b": "p_carl"
+    },
+    {
+      "a": "p_ben",
+      "b": "p_eve"
+    }
+  ]
+}
