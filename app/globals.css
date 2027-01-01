@@ -155,8 +155,6 @@ fieldset {
   background: #e8f1f8;
 }
 
-/* Sign-in */
-
 .signin {
   max-width: 28rem;
   margin: 0 auto;
@@ -180,8 +178,6 @@ fieldset {
   align-items: center;
   min-height: var(--tap);
 }
-
-/* Tree screen */
 
 .tree-screen {
   position: fixed;
