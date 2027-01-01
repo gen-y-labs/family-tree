@@ -553,15 +553,12 @@ function TreeScreen({ initialTree, initialBaseSha, isAdmin }: Props) {
                       const y = left.y + CARD_HEIGHT / 2;
                       return <path key={`${a}-${b}`} d={`M ${left.x + CARD_WIDTH} ${y} H ${right.x}`} />;
                     })}
-                  {layout.lines.map((line) => {
-                    const bend = line.to.y - 40;
-                    return (
-                      <path
-                        key={`${line.childId}-${line.parentIds.join("-")}`}
-                        d={`M ${line.from.x} ${line.from.y} V ${bend} H ${line.to.x} V ${line.to.y}`}
-                      />
-                    );
-                  })}
+                  {layout.lines.map((line) => (
+                    <path
+                      key={`${line.childId}-${line.parentIds.join("-")}`}
+                      d={`M ${line.from.x} ${line.from.y} V ${line.bendY} H ${line.to.x} V ${line.to.y}`}
+                    />
+                  ))}
                 </svg>
               </ViewportPortal>
             </ReactFlow>

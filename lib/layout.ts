@@ -9,13 +9,40 @@ const RANK_GAP = 96;
 
 export type Point = { x: number; y: number };
 export type Box = { id: string; memberIds: string[]; x: number; y: number; width: number; height: number };
-export type Line = { childId: string; parentIds: string[]; from: Point; to: Point };
+export type Line = { childId: string; parentIds: string[]; from: Point; to: Point; bendY: number };
 export type Layout = {
   boxes: Box[];
   cards: Map<string, Point>;
   lines: Line[];
   top: Point;
 };
+
+// In each row of children, the bars of parent sets that would touch or overlap sit at different heights
+// in the gap above the row, so a bar never joins one parent set's line to another set's child.
+function setBends(lines: Omit<Line, "bendY">[]): Line[] {
+  const sets = new Map<string, { rowY: number; start: number; end: number; lane: number }>();
+  const keyOf = (line: Omit<Line, "bendY">) => `${line.to.y}:${[...line.parentIds].sort().join(",")}`;
+  for (const line of lines) {
+    const set = sets.get(keyOf(line)) ?? { rowY: line.to.y, start: line.from.x, end: line.from.x, lane: 0 };
+    set.start = Math.min(set.start, line.to.x);
+    set.end = Math.max(set.end, line.to.x);
+    sets.set(keyOf(line), set);
+  }
+  const laneCount = new Map<number, number>();
+  for (const rowY of new Set([...sets.values()].map((set) => set.rowY))) {
+    const laneEnds: number[] = [];
+    for (const set of [...sets.values()].filter((s) => s.rowY === rowY).sort((a, b) => a.start - b.start)) {
+      const free = laneEnds.findIndex((end) => end + CARD_GAP < set.start);
+      set.lane = free === -1 ? laneEnds.length : free;
+      laneEnds[set.lane] = set.end;
+    }
+    laneCount.set(rowY, laneEnds.length);
+  }
+  return lines.map((line) => {
+    const { rowY, lane } = sets.get(keyOf(line))!;
+    return { ...line, bendY: rowY - (RANK_GAP * (lane + 1)) / (laneCount.get(rowY)! + 1) };
+  });
+}
 
 function partnerGroups(ids: string[], partners: Tree["partners"]): string[][] {
   const root = new Map(ids.map((id) => [id, id]));
@@ -96,7 +123,7 @@ export function layoutTree(tree: Tree, visible?: Set<string>): Layout {
     return box;
   });
 
-  const lines: Line[] = [];
+  const lines: Omit<Line, "bendY">[] = [];
   for (const childId of ids) {
     const parents = parentChild.filter((l) => l.childId === childId).map((l) => l.parentId);
     if (!parents.length) continue;
@@ -122,5 +149,5 @@ export function layoutTree(tree: Tree, visible?: Set<string>): Layout {
   const topRow = boxes.filter((b) => b.y === topY);
   const left = Math.min(...topRow.map((b) => b.x));
   const right = Math.max(...topRow.map((b) => b.x + b.width));
-  return { boxes, cards, lines, top: boxes.length ? { x: (left + right) / 2, y: topY } : { x: 0, y: 0 } };
+  return { boxes, cards, lines: setBends(lines), top: boxes.length ? { x: (left + right) / 2, y: topY } : { x: 0, y: 0 } };
 }

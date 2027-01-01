@@ -8,6 +8,22 @@ const pc = (parentId: string, childId: string) => ({ parentId, childId });
 const card = (layout: Layout, id: string) => layout.cards.get(id)!;
 const centreX = (layout: Layout, id: string) => card(layout, id).x + CARD_WIDTH / 2;
 const linesTo = (layout: Layout, childId: string) => layout.lines.filter((l) => l.childId === childId);
+// A line's bar is its level part, at bendY, from where it leaves its parents to above its child.
+function sharedBars(layout: Layout): string[] {
+  const bars = layout.lines.map((l) => ({
+    set: [...l.parentIds].sort().join("+"),
+    y: l.bendY,
+    start: Math.min(l.from.x, l.to.x),
+    end: Math.max(l.from.x, l.to.x),
+  }));
+  return bars.flatMap((a, i) =>
+    bars
+      .slice(i + 1)
+      .filter((b) => b.set !== a.set && b.y === a.y && b.start <= a.end && a.start <= b.end)
+      .map((b) => `${a.set} and ${b.set}`),
+  );
+}
+
 const adjacent = (layout: Layout, a: string, b: string) =>
   card(layout, a).y === card(layout, b).y && Math.abs(card(layout, a).x - card(layout, b).x) === CARD_WIDTH + CARD_GAP;
 
@@ -21,6 +37,7 @@ describe("layoutTree", () => {
         parentIds: ["ada"],
         from: { x: centreX(layout, "ada"), y: card(layout, "ada").y + CARD_HEIGHT },
         to: { x: centreX(layout, "ben"), y: card(layout, "ben").y },
+        bendY: expect.any(Number),
       },
     ]);
   });
@@ -77,6 +94,36 @@ describe("layoutTree", () => {
       { x: centreX(layout, "a"), y: card(layout, "a").y + CARD_HEIGHT },
       { x: centreX(layout, "b"), y: card(layout, "b").y + CARD_HEIGHT },
     ]);
+  });
+
+  it("never lets two parent sets share a bar, whatever order the children were added in (criterion 17)", () => {
+    const twoPartners = (kids: [string, string][]): Tree => ({
+      people: people("sam", "first", "second", ...kids.map(([kid]) => kid)),
+      parentChild: kids.flatMap(([kid, other]) => [pc("sam", kid), pc(other, kid)]),
+      partners: [{ a: "sam", b: "first" }, { a: "sam", b: "second" }],
+    });
+    const trees: Tree[] = [
+      twoPartners([["ofSecond", "second"], ["ofFirst", "first"]]),
+      twoPartners([["ofFirst", "first"], ["ofSecond", "second"]]),
+      {
+        people: people("sam", "first", "second", "third", "k1", "k2", "k3"),
+        parentChild: [pc("sam", "k3"), pc("third", "k3"), pc("sam", "k2"), pc("second", "k2"), pc("sam", "k1"), pc("first", "k1")],
+        partners: [{ a: "sam", b: "first" }, { a: "sam", b: "second" }, { a: "sam", b: "third" }],
+      },
+      {
+        people: people("a", "b", "c", "k1", "k2", "k3"),
+        parentChild: [pc("a", "k1"), pc("c", "k1"), pc("a", "k2"), pc("b", "k2"), pc("b", "k3"), pc("c", "k3")],
+        partners: [],
+      },
+    ];
+    for (const tree of trees) {
+      const layout = layoutTree(tree);
+      expect(sharedBars(layout)).toEqual([]);
+      for (const line of layout.lines) {
+        expect(line.bendY).toBeLessThan(line.to.y);
+        expect(line.bendY).toBeGreaterThan(Math.max(...line.parentIds.map((id) => card(layout, id).y)) + CARD_HEIGHT);
+      }
+    }
   });
 
   it("keeps a chain of partners in chain order", () => {
